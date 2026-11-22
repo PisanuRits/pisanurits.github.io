@@ -4,7 +4,7 @@
   const fmt = (n, d = 1) => (+n).toLocaleString('th-TH', { minimumFractionDigits: d, maximumFractionDigits: d });
   const fmt0 = n => (+n).toLocaleString('th-TH', { maximumFractionDigits: 0 });
   const COLORS = ['#1864ab', '#2b8a3e', '#d9480f', '#7048e8', '#0b7285', '#c2255c', '#5c940d', '#e67700'];
-  const SHAPE_T = { S1: 'ปลอก ขอ 135°', S2: 'ปลอก ขอ 90°', R1: 'รัดรอบ', L0: 'ตรง', L1: 'งอ 1 ด้าน', L2: 'งอ 2 ด้าน', C: 'งอ + พับปลาย' };
+  const SHAPE_T = { S1: 'ปลอก ขอ 135°', S2: 'ปลอก ขอ 90°', R1: 'รัดรอบ', L0: 'ตรง', L1: 'งอ 1 ด้าน', L2: 'งอ 2 ด้าน', C: 'งอ + พับปลาย', H1: 'ขอ 180° 1 ด้าน', H2: 'ขอ 180° 2 ด้าน' };
   BCL.SHAPE_T = SHAPE_T;
   let opts = { separate: false, compare: false, filterMember: '', filterBar: '' };
   BCL.summaryOpts = opts;

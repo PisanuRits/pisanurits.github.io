@@ -182,3 +182,9 @@
 
 ## v3.5
 - `project.floors[]` รายการชั้น · `beam.floor` · member คาน `floor` · `BCL.memberGroup(m)` (ฐานราก | ชั้น) · `BCL.memberLabel(m)` = "ชั้น · ชื่อ" · `collectRows` เรียงตามกลุ่ม แถวมี `floor`
+
+## v3.8–4.0 พื้น
+- `state.slab = { name, floor, panels: [{id,t,x,y,w,h}], edges: { key: {nobeam|joint|support|bw} }, ovr: { groupKey: {n,a,l0,l1} }, nextId }` · `state.slabEdit`
+- `project.slabTypes[k] = { kind: slab|cant|sog, col, stroke, t, cover, bx, by, top: L4|full|none|cant, tx, ty, ext: L4|L3|custom, extVal, extBasis: max|each, extFrom: center|face, endBeam: emb|straight, embed: ld|custom, embedVal, endFree: h90|h180|none, layers }`
+- `project.ld = { rb: {factor,min}, db: {factor,min} }` · `project.slabBeamWidth`
+- `BCL.slabAnalyze` (ขอบ/คาน/ตัวตรวจ) → `BCL.slabBars` (groups) → `BCL.slabRows` (แถวตัด, shape k 'G': a, t0/l0, t1/l1, up) · member `{ type:'slab', name, floor, data:{slab}, rows }`

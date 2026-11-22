@@ -34,6 +34,26 @@ svg{display:block}
 .beamhead .bh-id{font-size:18px;font-weight:700;color:#1f3a8a;align-self:center}
 @media print{.beamhead{display:none}}
 .slab-stage{font-size:12px;color:#e67700;background:#fff4e6;border:1px solid #ffd8a8;border-radius:6px;padding:4px 8px;align-self:center}
+.slab-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 16px 0}
+.slab-tabs button{padding:8px 14px;font-size:13.5px;font-weight:700;border-radius:8px;touch-action:manipulation}
+.slab-tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.slab-tabs button.vm-bot.on{background:#d9480f;border-color:#d9480f} .slab-tabs button.vm-top.on{background:#1864ab;border-color:#1864ab}
+.slab-types{margin:10px 16px 16px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.ty-wrap{overflow-x:auto}
+table.ty{border-collapse:collapse;width:100%;font-size:12.5px;table-layout:auto}
+table.ty th,table.ty td{border:1px solid var(--line);padding:5px 6px;text-align:center;white-space:nowrap;vertical-align:middle}
+table.ty th{background:#f8f9fa;font-weight:600}
+table.ty select{width:auto!important;max-width:none!important}
+table.ty select,table.ty input{font:inherit;font-size:12.5px;padding:3px 4px;border:1px solid var(--line);border-radius:5px;margin:1px 0}
+table.ty input[type=number]{width:64px}
+.gedit{background:#fff9db;border:1px solid #ffe066;border-radius:8px;padding:6px 10px;margin:6px 0}
+.gedit input.ed{border-color:#f59f00;color:#e67700;font-weight:700}
+.slab-side .gedit label{margin:4px 0}
+#slSendBox button{padding:8px 14px;font-size:14px}
+table.sl-list{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+table.sl-list th{color:var(--muted);text-align:left;font-weight:600;padding:3px 4px}
+table.sl-list td{border-top:1px solid #f1f3f5;padding:4px;cursor:pointer}
+table.sl-list tr.on td{background:#fff3bf} table.sl-list small{color:var(--muted)}
 .slab-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 16px 0;padding:8px 10px;background:#fff;border:1px solid var(--line);border-radius:10px}
 .slab-bar button{padding:7px 12px;font-size:13px;touch-action:manipulation}
 .slab-bar button.on{background:var(--accent);color:#fff;border-color:var(--accent)}

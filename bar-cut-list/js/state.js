@@ -100,6 +100,8 @@
     state.members.forEach(m => { if (m.type === 'beam' && m.floor == null) m.floor = (m.data && m.data.floor) || ''; });
     state.footing = merge(state.footing || {}, BCL.defaultFooting());
     if (!state.project.slabTypes) state.project.slabTypes = BCL.defaultSlabTypes();
+    Object.values(state.project.slabTypes).forEach(t => BCL.slabTypeFill && BCL.slabTypeFill(t));
+    state.project.ld = state.project.ld || { rb: { factor: 40, min: 300 }, db: { factor: 40, min: 300 } };
     state.slab = state.slab || BCL.defaultSlab(state.project.floors[0]);
     state.slab.panels = state.slab.panels || []; state.slab.edges = state.slab.edges || {}; state.slab.nextId = state.slab.nextId || (Math.max(0, ...state.slab.panels.map(p => p.id)) + 1);
     BCL.setSpanCount(state, state.beam.spans.length);

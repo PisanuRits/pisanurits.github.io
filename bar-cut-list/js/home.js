@@ -11,12 +11,13 @@
     { type: 'footing', t: 'ฐานราก', d: 'ฐานแผ่ / ฐานเข็ม (สี่เหลี่ยม, สามเหลี่ยม) + ตอม่อ' },
     { type: 'column', t: 'เสา', d: 'เหล็กยืน ต่อทาบแต่ละชั้น + เหล็กปลอก', soon: true },
     { type: 'beam', t: 'คาน', d: 'คานต่อเนื่องสูงสุด 6 ช่วง, คานยื่น' },
-    { type: 'slab', t: 'พื้น', d: 'วาดผังพื้น ลากแผ่นต่อกัน — พื้นหล่อในที่ / พื้นยื่น / พื้นวางบนดิน (ขั้นที่ 1: วาดผัง)' },
+    { type: 'slab', t: 'พื้น', d: 'วาดผังพื้น ลากแผ่นต่อกัน — พื้นหล่อในที่ / พื้นยื่น / พื้นวางบนดิน' },
   ];
   const TAG = { footing: 't-ft', column: 't-col', beam: 't-bm', slab: 't-sl' };
 
   BCL.memberDesc = (m, state) => {
     if (m.type === 'footing') return BCL.footingDesc(m.data, BCL.units(state));
+    if (m.type === 'slab') { const ps = (m.data.slab || {}).panels || []; return `ผังพื้น ${ps.length} แผ่น · ${(ps.reduce((a, p) => a + p.w * p.h, 0) / 1e6).toFixed(1)} ตร.ม. (${[...new Set(ps.map(p => p.t))].join(', ')})`; }
     if (m.type === 'beam') { const sp = m.data.spans || []; return `${sp.length} ช่วง (${sp.map(s => s.name).join(', ')})`; }
     return '';
   };
@@ -41,8 +42,8 @@
           ${BCL.groupOrder(state).map(g => { const idx = BCL.memberOrder(state).filter(i => BCL.memberGroup(ms[i]) === g), allOn = idx.every(i => BCL.isSel(ms[i]));
             const gkg = idx.reduce((a, i) => a + byMember(i), 0);
             return `<tr class="grp"><td><input type="checkbox" data-gsel="${g.replace(/"/g, '&quot;')}" ${allOn ? 'checked' : ''} title="เลือก/ยกเลิกทั้งกลุ่ม"></td><td colspan="6">${g} <span class="cnt">${idx.length} ชุด · ${fmt(gkg)} กก.</span></td></tr>` +
-            idx.map(i => { const m = ms[i]; return `<tr class="${BCL.isSel(m) ? '' : 'unsel'}"><td><input type="checkbox" data-msel="${i}" ${BCL.isSel(m) ? 'checked' : ''}></td><td><span class="tag ${TAG[m.type] || ''}">${BCL.TYPE_T[m.type] || m.type}</span></td><td><b>${m.name}</b>${(m.type === 'footing' ? state.footingEdit : state.beamEdit) && (m.type === 'footing' ? state.footingEdit : state.beamEdit).sentAt === m.sentAt ? ' <span class="editbadge">กำลังแก้</span>' : ''}</td><td class="l">${BCL.memberDesc(m, state)}</td>
-            <td>${m.type === 'footing' ? `${m.data.count} ฐาน` : '1 ชุด'}</td><td>${fmt(byMember(i))}</td>
+            idx.map(i => { const m = ms[i]; return `<tr class="${BCL.isSel(m) ? '' : 'unsel'}"><td><input type="checkbox" data-msel="${i}" ${BCL.isSel(m) ? 'checked' : ''}></td><td><span class="tag ${TAG[m.type] || ''}">${BCL.TYPE_T[m.type] || m.type}</span></td><td><b>${m.name}</b>${(x => x && x.sentAt === m.sentAt)({ footing: state.footingEdit, beam: state.beamEdit, slab: state.slabEdit }[m.type]) ? ' <span class="editbadge">กำลังแก้</span>' : ''}</td><td class="l">${BCL.memberDesc(m, state)}</td>
+            <td>${m.type === 'footing' ? `${m.data.count} ฐาน` : m.type === 'slab' ? `${((m.data.slab || {}).panels || []).length} แผ่น` : '1 ชุด'}</td><td>${fmt(byMember(i))}</td>
             <td><button data-mload="${i}" title="ดึงกลับมาแก้">✎</button> <button data-mdel="${i}" title="ลบออกจากรายการ">✕</button></td></tr>`; }).join(''); }).join('')}</table>`
         : `<p class="empty">ยังไม่มีชิ้นส่วน — เลือกประเภทด้านบนเพื่อเริ่ม แล้วกด "ส่งไป Bar Cut List →"</p>`}
       </div></div>`;

@@ -8,15 +8,17 @@
   /* ---------- รูปทรง ---------- */
   // k: C (ตะแกรง ขางอ + พับปลาย) | L (งอฉาก 1 ด้าน) | I (ตรง) | S (ปลอก ขอ 90/135) | R (รัดรอบ ขาที่มุม)
   const legsOf = sh => [sh.leg || 0, sh.leg2 != null ? sh.leg2 : (sh.leg || 0)];
-  BCL.fLenOf = sh => sh.k === 'C' ? sh.a + legsOf(sh).reduce((a, l) => a + l + (l ? sh.lip || 0 : 0), 0) : sh.k === 'L' ? sh.a + sh.leg : (sh.k === 'S' || sh.k === 'R') ? 2 * (sh.w + sh.h) + 2 * sh.hook : sh.a;
+  // G = เหล็กพื้น: ช่วงตรง a + ปลาย 2 ข้าง (t0/t1: none | h90 | emb | h180, ความยาว l0/l1)
+  BCL.fLenOf = sh => sh.k === 'G' ? sh.a + (sh.l0 || 0) + (sh.l1 || 0) : sh.k === 'C' ? sh.a + legsOf(sh).reduce((a, l) => a + l + (l ? sh.lip || 0 : 0), 0) : sh.k === 'L' ? sh.a + sh.leg : (sh.k === 'S' || sh.k === 'R') ? 2 * (sh.w + sh.h) + 2 * sh.hook : sh.a;
   BCL.fBendsOf = sh => {
+    if (sh.k === 'G') { const b = { 90: 0, 180: 0 }; [sh.t0, sh.t1].forEach(t => { if (t === 'h180') b[180]++; else if (t === 'h90' || t === 'emb') b[90]++; }); return b; }
     if (sh.k === 'C') return { 90: legsOf(sh).reduce((a, l) => a + (l ? 1 + (sh.lip ? 1 : 0) : 0), 0) };
     if (sh.k === 'L') return { 90: 1 };
     if (sh.k === 'S' && sh.deg === 135) return { 90: 3, 135: 2 };
     if (sh.k === 'S' || sh.k === 'R') return { 90: 5 };
     return {};
   };
-  BCL.fCode = sh => sh.k === 'C' ? (n => n === 0 ? 'L0' : sh.lip ? 'C' : n === 1 ? 'L1' : 'L2')(legsOf(sh).filter(Boolean).length) : sh.k === 'L' ? 'L1' : sh.k === 'I' ? 'L0' : sh.k === 'R' ? 'R1' : sh.deg === 90 ? 'S2' : 'S1';
+  BCL.fCode = sh => sh.k === 'G' ? (([sh.t0, sh.t1].filter(t => t === 'h180').length) ? ([sh.t0, sh.t1].filter(t => t === 'h180').length === 2 ? 'H2' : 'H1') : ['L0', 'L1', 'L2'][[sh.t0, sh.t1].filter(t => t === 'h90' || t === 'emb').length]) : sh.k === 'C' ? (n => n === 0 ? 'L0' : sh.lip ? 'C' : n === 1 ? 'L1' : 'L2')(legsOf(sh).filter(Boolean).length) : sh.k === 'L' ? 'L1' : sh.k === 'I' ? 'L0' : sh.k === 'R' ? 'R1' : sh.deg === 90 ? 'S2' : 'S1';
   BCL.fBendText = bends => [135, 90, 180].filter(a => bends[a]).map(a => `${a}°×${bends[a]}`).join(' + ');
 
   /* วาดรูปทรง (ไม่ scale, ระยะนอก–นอก). editable → ตัวเลขเป็น text.dim คลิกแก้ได้ */
@@ -36,6 +38,13 @@
       if (pR) tx(x1 + 5, y + d * pR / 2 + 4, sh.leg2 != null ? 'leg2' : 'leg', 'start');
       if (qL) tx(x0 + qL / 2, y + d * pL + (up ? -5 : 14), 'lip');
       if (qR) tx(x1 - qR / 2, y + d * pR + (up ? -5 : 14), 'lip');
+    } else if (sh.k === 'G') {   // เหล็กพื้น: ปลายงอ 90° (ขา) หรือขอ 180°
+      const x0 = 40, x1 = 190, up = sh.up !== false, y = up ? 58 : 22, d = up ? -1 : 1;
+      const end = (t, l, x, s, f) => { if (!t || t === 'none' || !l) return '';
+        if (t === 'h180') { const r = 9; return { p: `M${x},${y} a${r},${r} 0 0 ${s > 0 ? (up ? 0 : 1) : (up ? 1 : 0)} 0,${d * 2 * r} l${-s * 16},0`, lx: x + s * 14, ly: y + d * 2 * 9 + (up ? -6 : 14), f }; }
+        const lp = Math.max(14, Math.min(36, 10 + l / 20)); return { p: `M${x},${y} L${x},${y + d * lp}`, lx: x - s * 5, ly: y + d * lp / 2 + 4, f, anc: s > 0 ? 'start' : 'end', lxx: x + s * 5 }; };
+      ln(`M${x0},${y} L${x1},${y}`); tx(115, up ? y + 15 : y - 6, 'a');
+      [end(sh.t0, sh.l0, x0, -1, 'l0'), end(sh.t1, sh.l1, x1, 1, 'l1')].forEach(e => { if (!e) return; ln(e.p); if (e.anc) tx(e.lxx, e.ly, e.f, e.anc); else tx(e.lx, e.ly, e.f); });
     } else if (sh.k === 'L') {
       const lg = Math.max(16, Math.min(60, sh.leg / 10)); ln(`M70,8 L70,60 L${70 + lg},60`); tx(62, 36, 'a', 'end'); tx(70 + lg / 2, 74, 'leg');
     } else if (sh.k === 'I') { ln('M30,42 L200,42'); tx(115, 34, 'a'); }
@@ -285,7 +294,7 @@
      rows: { key, label, note, bar, code, shape, calcShape, edited, isEd, qtyEd, sum, calcSum, bends, deduct, cut, qty, weight }
      o: { mult, qtyHead, multHead, totalLabel, onEdit(r, field, mm), onRestore(r) } */
   BCL.bendInfoText = state => { const b = state.project.bend || {};
-    return b.on === false ? 'ความยาวตัด = รวมระยะนอก–นอก (ไม่หักการงอ — ตั้งได้ใน ⚙ กฎโครงการ)' : `ความยาวตัด = รวมระยะนอก–นอก − ค่าหักการงอ (90°=${b.f90}d, 135°=${b.f135}d)`; };
+    return b.on === false ? 'ความยาวตัด = รวมระยะนอก–นอก (ไม่หักการงอ — ตั้งได้ใน ⚙ กฎโครงการ)' : `ความยาวตัด = รวมระยะนอก–นอก − ค่าหักการงอ (90°=${b.f90}d, 135°=${b.f135}d, 180°=${b.f180 ?? 4}d)`; };
   BCL.renderBarList = function (tbl, state, rows, o) {
     const u = BCL.units(state), m = u.out, mult = o.mult || 1, showMult = o.multHead != null;
     let h = `<tr><th>#</th><th>รายการ</th><th>เหล็ก</th><th>รูปทรง (ระยะนอก–นอก, ${u.t})<br><small>${o.readOnly ? 'แสดงผล — แก้ที่รูปวางเหล็กด้านบน' : 'คลิกตัวเลขเพื่อแก้'}</small></th><th>ตัด (${u.t})</th><th>${o.qtyHead || 'จำนวน'}</th>${showMult ? `<th>${o.multHead}</th>` : ''}<th>นน. (กก.)</th></tr>`, kg = 0, tot = 0;

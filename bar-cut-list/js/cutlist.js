@@ -38,7 +38,7 @@
       if (filter.member != null && filter.member !== mi) return;
       if (filter.type && m.type !== filter.type) return;
       const data = m.data || {};
-      if (m.type === 'footing') {   // ฐานราก: รูปทรงเก็บเป็นระยะนอก–นอก → หักการงอตามกฎโครงการปัจจุบัน
+      if (m.type === 'footing' || m.type === 'slab') {   // ฐานราก / พื้น: รูปทรงเก็บเป็นระยะนอก–นอก → หักการงอตามกฎโครงการปัจจุบัน
         (m.rows || []).forEach(fr => {
           const sum = Math.round(BCL.fLenOf(fr.shape)), bends = BCL.fBendsOf(fr.shape), deduct = BCL.bendDeduct(state, fr.bar, bends), length = sum - deduct;
           if (!(fr.qty > 0) || !(length > 0)) return;

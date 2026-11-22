@@ -79,8 +79,36 @@
     bar.querySelectorAll('[data-gotab]').forEach(b => b.addEventListener('click', () => showPage(b.dataset.gotab)));
     bar.querySelectorAll('[data-mdel]').forEach(b => b.addEventListener('click', () => delMember(+b.dataset.mdel)));
   }
+  /* ---------- พื้น ---------- */
+  const slabEditIdx = () => state.slabEdit ? state.members.findIndex(m => m.type === 'slab' && m.sentAt === state.slabEdit.sentAt) : -1;
+  function endSlabEdit() { if (!state.slabEdit) return; state.slab = state.slabEdit.draft || BCL.defaultSlab(state.slab.floor); delete state.slabEdit; }
+  const slabRowsStore = rows => rows.map(r => ({ key: r.key, label: r.label, note: r.note, bar: r.bar, shape: BCL.clone(r.shape), qty: r.qty, length: r.cut }));
+  const slabHooks = {
+    change: () => updateCrumb(),
+    editing: () => { const i = slabEditIdx(); if (i < 0 && state.slabEdit) { endSlabEdit(); BCL.save(state); } return i >= 0 ? state.members[i] : null; },
+    cancel: () => { endSlabEdit(); BCL.save(state); showPage('home'); },
+    saveEdit: rows => { const i = slabEditIdx(); if (i < 0) return; const S = state.slab, name = S.name || 'พื้น', floor = S.floor || '';
+      const dup = state.members.findIndex((m, j) => j !== i && m.type === 'slab' && m.name === name && (m.floor || '') === floor);
+      if (dup >= 0 && !confirm(`มีผังพื้นชื่อ "${name}"${floor ? ' ใน' + floor : ''} อีกชุดอยู่แล้ว — บันทึกชื่อซ้ำ?`)) return;
+      state.members[i] = { ...state.members[i], name, floor, data: { slab: BCL.clone(S) }, rows: slabRowsStore(rows), editedAt: Date.now() };
+      endSlabEdit(); BCL.save(state); showPage('home'); },
+    send: rows => { const S = state.slab, name = S.name || 'พื้น', floor = S.floor || '';
+      const member = { type: 'slab', name, floor, sentAt: Date.now(), data: { slab: BCL.clone(S) }, rows: slabRowsStore(rows) };
+      const idx = state.members.findIndex(m => m.type === 'slab' && m.name === name && (m.floor || '') === floor);
+      if (idx >= 0) { if (!confirm(`มีผังพื้นชื่อ "${name}"${floor ? ' ใน' + floor : ''} อยู่แล้ว — แทนที่?`)) return; state.members[idx] = { ...member, sel: state.members[idx].sel }; } else state.members.push(member);
+      BCL.save(state);
+      const pg = $('#pageSlab'); if (pg._msg) pg._msg(`✓ ส่ง "${[floor, name].filter(Boolean).join(' · ')}" (${rows.length} รายการ) ไป Bar Cut List แล้ว — ผังยังอยู่ให้แก้ต่อ หรือเปลี่ยนชั้น/ชื่อเพื่อทำผังถัดไป · <a href="#" id="slGoHome">ดูหน้ารวม</a>`);
+      const gh = document.querySelector('#slGoHome'); if (gh) gh.onclick = e => { e.preventDefault(); showPage('home'); }; },
+  };
+  function renderSlab() { BCL.renderSlab($('#pageSlab'), state, slabHooks); updateCrumb(); }
+
   function loadMember(i) {
     const m = state.members[i];
+    if (m.type === 'slab') {
+      if (state.slabEdit && state.slabEdit.sentAt !== m.sentAt) endSlabEdit();
+      if (!state.slabEdit) state.slabEdit = { sentAt: m.sentAt, draft: BCL.clone(state.slab) };
+      state.slab = BCL.clone(m.data.slab); BCL.save(state); showPage('slab'); return;
+    }
     if (m.type === 'footing') {
       // โหมดแก้ไข: ชุดเดิมยังอยู่ในรายการ · ฐานที่ร่างค้างไว้ถูกพักไว้ แล้วคืนให้ตอนออก
       if (state.footingEdit && state.footingEdit.sentAt !== m.sentAt) endFootingEdit();
@@ -96,6 +124,7 @@
     if (!confirm(`ลบ "${state.members[i].name}" ออกจากรายการ?`)) return;
     if (state.footingEdit && state.members[i].sentAt === state.footingEdit.sentAt) endFootingEdit();
     if (state.beamEdit && state.members[i].type === 'beam' && state.members[i].sentAt === state.beamEdit.sentAt) endBeamEdit();
+    if (state.slabEdit && state.members[i].type === 'slab' && state.members[i].sentAt === state.slabEdit.sentAt) endSlabEdit();
     state.members.splice(i, 1); BCL.save(state); if (page === 'home') renderHome(); else renderMembers();
   }
   /* ---------- ฐานราก ---------- */
@@ -210,7 +239,7 @@
   const CLS = { home: 'tab-home', footing: 'tab-footing', slab: 'tab-slab', beam: 'tab-model', summary: 'tab-summary', cutsheet: 'tab-cutsheet' };
   function updateCrumb() {
     const home = '<a data-p="home">หน้ารวม</a>';
-    $('#crumb').innerHTML = page === 'home' ? '' : page === 'footing' ? `${home} › ฐานราก › ${state.footingEdit ? '<span class="editbadge">แก้ไข</span> ' : ''}<b>${state.footing.name}</b>` : page === 'slab' ? `${home} › พื้น › <b>${[state.slab.floor, state.slab.name].filter(Boolean).join(' · ')}</b>` : page === 'beam' ? `${home} › คาน › ${state.beamEdit ? '<span class="editbadge">แก้ไข</span> ' : ''}<b>${[state.beam.floor, state.beam.name].filter(Boolean).join(' · ')}</b>` : `${home} › ${page === 'summary' ? 'สรุป & แผนตัด' : 'ใบตัดเหล็ก'}`;
+    $('#crumb').innerHTML = page === 'home' ? '' : page === 'footing' ? `${home} › ฐานราก › ${state.footingEdit ? '<span class="editbadge">แก้ไข</span> ' : ''}<b>${state.footing.name}</b>` : page === 'slab' ? `${home} › พื้น › ${state.slabEdit ? '<span class="editbadge">แก้ไข</span> ' : ''}<b>${[state.slab.floor, state.slab.name].filter(Boolean).join(' · ')}</b>` : page === 'beam' ? `${home} › คาน › ${state.beamEdit ? '<span class="editbadge">แก้ไข</span> ' : ''}<b>${[state.beam.floor, state.beam.name].filter(Boolean).join(' · ')}</b>` : `${home} › ${page === 'summary' ? 'สรุป & แผนตัด' : 'ใบตัดเหล็ก'}`;
     $('#crumb').querySelectorAll('[data-p]').forEach(a => a.onclick = () => showPage(a.dataset.p));
   }
   function showPage(p, keepScroll) {
@@ -221,7 +250,7 @@
     $('#membersBar').classList.toggle('hide', p !== 'beam' || !(state.members || []).length);
     if (p === 'home') renderHome();
     if (p === 'footing') renderFooting();
-    if (p === 'slab') BCL.renderSlab($('#pageSlab'), state, { change: updateCrumb });
+    if (p === 'slab') renderSlab();
     if (p === 'beam') { render(); updateBeamEditUI(); }
     if (p === 'summary') BCL.renderSummary($('#pageSummary'), state);
     if (p === 'cutsheet') BCL.renderCutsheet($('#pageCutsheet'), state);
