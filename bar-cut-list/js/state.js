@@ -20,7 +20,8 @@
       stagger: true, staggerFactor: 1.3,
     },
     stirrup: { firstSpacing: 50, legs: 2, deg: 135 },   // deg = มุมขอปลอกเริ่มต้นของช่วงใหม่
-    floors: ['ชั้น 1', 'ชั้น 2'],              // รายการชั้นของโครงการ (เลือกในหน้าคาน)
+    floors: ['ชั้น 1', 'ชั้น 2'],
+    slabBeamWidth: 200,                       // ความกว้างคานเริ่มต้นในผังพื้น (มม.)              // รายการชั้นของโครงการ (เลือกในหน้าคาน)
     cut: { kerf: 0, minOffcut: 1000 },        // เผื่อรอยตัด / เศษสั้นสุดที่ถือว่าใช้ต่อได้ (มม.)
     bend: { on: true, f90: 2, f135: 3, f180: 4 },   // ค่าหักการงอ = n × d ต่อการงอ 1 ครั้ง (ความยาวตัด = รวมระยะนอก–นอก − ค่าหัก)
     endDefaults: {
@@ -61,6 +62,7 @@
 
   BCL.defaultState = (n = 2) => {
     const s = { version: 3, project: BCL.defaultProject(), members: [], footing: BCL.defaultFooting(), beam: { name: 'B1', floor: 'ชั้น 1', supports: [], spans: [], spliceOverrides: [] } };
+    if (BCL.defaultSlab) { s.project.slabTypes = BCL.defaultSlabTypes(); s.slab = BCL.defaultSlab(s.project.floors[0]); }
     for (let i = 0; i < n; i++) s.beam.spans.push(BCL.defaultSpan(i));
     for (let i = 0; i <= n; i++) s.beam.supports.push(BCL.defaultSupport());
     return s;
@@ -97,6 +99,9 @@
     state.members = (state.members || []).map(m => ({ type: 'beam', ...m }));
     state.members.forEach(m => { if (m.type === 'beam' && m.floor == null) m.floor = (m.data && m.data.floor) || ''; });
     state.footing = merge(state.footing || {}, BCL.defaultFooting());
+    if (!state.project.slabTypes) state.project.slabTypes = BCL.defaultSlabTypes();
+    state.slab = state.slab || BCL.defaultSlab(state.project.floors[0]);
+    state.slab.panels = state.slab.panels || []; state.slab.edges = state.slab.edges || {}; state.slab.nextId = state.slab.nextId || (Math.max(0, ...state.slab.panels.map(p => p.id)) + 1);
     BCL.setSpanCount(state, state.beam.spans.length);
     state.version = 3;
     return state;

@@ -46,6 +46,9 @@
     else if (opts.sort === 'shape') rows.sort((a, b) => a.shape.code.localeCompare(b.shape.code) || BCL.barD(a.bar) - BCL.barD(b.bar) || b.length - a.length);
     const today = new Date().toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' });
     const zone = opts.member || [...new Set(rows.map(r => r.member))].join(', ');
+    const plan = BCL.cutPlan(state, { separate: (BCL.summaryOpts || {}).separate }), methods = BCL.cutMethods(plan);
+    const how = r => { const m = BCL.cutMethodText(methods.get(`${r.member} ${r.label}`), true); if (!m) return '';
+      return `<div class="how${m.risky ? ' risky' : ''}">✂ ตัด ${m.text}${m.risky ? ' <span class="noover">ห้ามตัดเกิน</span>' : ''}</div>`; };
     const note = r => {
       const n = [];
       if (r.shape.f) {
@@ -67,11 +70,17 @@
     let last = null;
     rows.forEach((r, i) => {
       if (opts.sort === 'member' && r.member !== last) { last = r.member; const m = ms[r.memberIdx]; h += `<tr class="grp"><td colspan="8">${r.member} (${BCL.TYPE_T[r.type] || r.type}) — ${BCL.memberDesc(m, state)}${m.type === 'footing' ? ` · ${m.data.count} ฐาน (จำนวนรวมแล้ว)` : ''}</td></tr>`; }
-      h += `<tr><td>${i + 1}</td><td class="big">${r.shape.code}</td><td class="shape" data-shape="${i}"></td><td class="big">${r.bar}</td><td class="big">${u.out(r.length)}</td><td class="big">${r.qty}</td><td>${r.member}<br><small>${r.label}</small></td><td class="note">${note(r)}</td></tr>`;
+      h += `<tr><td>${i + 1}</td><td class="big">${r.shape.code}</td><td class="shape" data-shape="${i}"></td><td class="big">${r.bar}</td><td class="big">${u.out(r.length)}</td><td class="big">${r.qty}</td><td>${r.member}<br><small>${r.label}</small></td><td class="note">${how(r)}${note(r)}</td></tr>`;
     });
     h += `</table><div class="sum"><span>รวม: ${Object.entries(tally).sort((a, b) => BCL.barD(a[0]) - BCL.barD(b[0])).map(([b, n]) => `${b} = ${n} เส้น`).join(' · ')}</span>
       <span>รหัส: S1 ปลอกขอ 135° · S2 ปลอกขอ 90° · R1 รัดรอบ · L0 ตรง · L1 งอ 1 ด้าน · L2 งอ 2 ด้าน · C งอ + พับปลาย</span></div>
       <div class="sign"><div>ผู้จัดทำ</div><div>ผู้ตรวจสอบ</div><div>ช่างตัด (รับทราบ)</div></div></div>`;
+    // ---------- แนบท้าย: แผนการตัด (ชุดเดียวกับหน้าสรุป) ----------
+    h += `<div class="sheet planpage"><p class="title">แผนการตัด (CUTTING PLAN) — แนบท้ายใบตัดเหล็ก</p>
+      <div class="hd"><div class="k">Project :</div><div class="v">${state.project.name}</div><div class="k">Date :</div><div class="v">${today}</div><div class="k">เหล็กเส้นรวม :</div><div class="v">${plan.sum.bars} เส้น</div></div>
+      <div class="planrule">ตัดเหล็กตาม <b>"จำนวนเส้น"</b> ของแต่ละรูปแบบเท่านั้น — รูปแบบต่างกันแม้ชิ้นยาวเท่ากัน ห้ามรวมตัดทีเดียว (เช่น 16 เส้น × 9 ชิ้น และ 1 เส้น × 7 ชิ้น ห้ามตัด 17 เส้น × 9 ชิ้น)</div>
+      ${BCL.planTablesHTML(state, plan)}
+      <p class="hint" style="margin:6px 0 0">★ = เศษยาวพอใช้ต่อ (≥ ${u.out(plan.minUse)} ${u.t}) เก็บไว้ ห้ามทิ้ง</p></div>`;
     box.innerHTML = h;
     box.prepend(BCL.pickBar(state, () => BCL.renderCutsheet(box, state)));
     box.querySelectorAll('[data-shape]').forEach(td => td.appendChild(BCL.shapeSVG(rows[+td.dataset.shape].shape, u)));
@@ -82,10 +91,11 @@
   BCL.cutsheetSheet = function (state) {
     const u = BCL.units(state);
     let rows = BCL.collectRows(state); if (opts.member) rows = rows.filter(r => r.member === opts.member);
-    const out = [['No.', 'รหัสรูปแบบ', 'รูปทรง', `ระยะ A (${u.t})`, `ระยะ B (${u.t})`, `ระยะ C (${u.t})`, 'เหล็ก', `รวมด้าน (${u.t})`, `หักงอ (${u.t})`, `ตัด (${u.t})`, 'จำนวน', 'ชั้น / กลุ่ม', 'ชุด', 'ตำแหน่ง', 'น้ำหนัก (กก.)']];
+    const out = [['No.', 'รหัสรูปแบบ', 'รูปทรง', `ระยะ A (${u.t})`, `ระยะ B (${u.t})`, `ระยะ C (${u.t})`, 'เหล็ก', `รวมด้าน (${u.t})`, `หักงอ (${u.t})`, `ตัด (${u.t})`, 'จำนวน', 'ชั้น / กลุ่ม', 'ชุด', 'ตำแหน่ง', 'น้ำหนัก (กก.)', 'วิธีตัด (ตามแผนตัด)']];
+    const plan = BCL.cutPlan(state, { separate: (BCL.summaryOpts || {}).separate }), methods = BCL.cutMethods(plan);
     const dims = s => s.f ? (s.k === 'S' || s.k === 'R' ? [s.w, s.h, s.hook] : s.k === 'C' ? [s.a, s.leg || '', s.leg2 != null ? s.leg2 || '' : s.lip || ''] : s.k === 'L' ? [s.a, s.leg, ''] : [s.a, '', ''])
       : s.code === 'S1' ? [s.w, s.h, s.hook] : [s.straight, s.hookStart || s.hookEnd || 0, s.hookStart && s.hookEnd ? s.hookEnd : ''];
-    rows.forEach((r, i) => { const s = r.shape, d = dims(s).map(x => x === '' ? '' : u.out(x)); out.push([i + 1, s.code, BCL.SHAPE_T[s.code], ...d, r.bar, u.out(r.sum ?? r.length), u.out(r.deduct || 0), u.out(r.length), r.qty, r.floor, r.member, r.label, +r.weight.toFixed(2)]); });
+    rows.forEach((r, i) => { const s = r.shape, d = dims(s).map(x => x === '' ? '' : u.out(x)); out.push([i + 1, s.code, BCL.SHAPE_T[s.code], ...d, r.bar, u.out(r.sum ?? r.length), u.out(r.deduct || 0), u.out(r.length), r.qty, r.floor, r.member, r.label, +r.weight.toFixed(2), (m => m ? m.text + (m.risky ? ' — ห้ามตัดเกิน' : '') : '')(BCL.cutMethodText(methods.get(`${r.member} ${r.label}`), false))]); });
     return { name: 'ใบตัดเหล็ก', rows: out };
   };
 })(window.BCL);

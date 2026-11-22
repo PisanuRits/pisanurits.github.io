@@ -118,6 +118,25 @@
     return { rows, plan, sum, errors, kerf, minUse };
   };
 
+  /* วิธีตัดของแต่ละรายการ จากแผนตัด: ref → [{ bar, group, code, count (เส้น), n (ชิ้นต่อเส้น), alone (เส้นนี้มีแต่รายการนี้) }] */
+  BCL.cutMethods = function (res) {
+    const map = new Map();
+    res.plan.forEach(p => p.patterns.forEach(pt => {
+      const cnt = new Map(); pt.parts.forEach(x => cnt.set(x.ref, (cnt.get(x.ref) || 0) + 1));
+      cnt.forEach((n, ref) => { if (!map.has(ref)) map.set(ref, []); map.get(ref).push({ bar: p.bar, group: p.group, code: pt.code, count: pt.count, n, alone: cnt.size === 1 }); });
+    }));
+    map.forEach(list => list.sort((a, b) => b.alone - a.alone || b.n - a.n || b.count - a.count));
+    return map;
+  };
+  BCL.cutMethodText = (list, html) => {
+    if (!list || !list.length) return '';
+    const b = s => html ? `<b>${s}</b>` : s;
+    const total = list.reduce((a, x) => a + x.count * x.n, 0);
+    const parts = list.map(x => `${b(x.count + ' เส้น')} × ${x.n} ชิ้น` + (x.alone ? ` (แบบ ${x.bar}-${x.code})` : ` (แบบ ${x.bar}-${x.code} ร่วมกับชิ้นอื่น)`));
+    const risky = list.length > 1 || list.some(x => !x.alone);
+    return { text: `${parts.join(' + ')} = ${total}`, risky, total };
+  };
+
   /* เปรียบเทียบเหล็กเส้น 10 ม. กับ 12 ม. (ต่อขนาด) */
   BCL.compareStocks = function (state, opts = {}) {
     return [10000, 12000].map(stock => ({ stock, res: BCL.cutPlan(state, { ...opts, stockOverride: stock }) }));

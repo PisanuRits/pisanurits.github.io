@@ -9,6 +9,24 @@
   let opts = { separate: false, compare: false, filterMember: '', filterBar: '' };
   BCL.summaryOpts = opts;
 
+  /* ตารางแผนการตัด (ใช้ทั้งหน้าสรุป และแนบท้ายใบตัดเหล็ก) — รหัสรูปแบบ = ขนาด-ตัวอักษร เช่น DB16-C */
+  BCL.planTablesHTML = function (state, res) {
+    const u = BCL.units(state), stockT = s => `${s / 1000} ม.`; let h = '';
+    res.plan.forEach(p => {
+      h += `<div class="sz">${p.bar}${p.group ? ` <small>ชุด ${p.group}</small>` : ''} <small>เหล็กเส้น ${stockT(p.stock)} × <b>${p.bars} เส้น</b> · ${p.patterns.length} รูปแบบ · เศษ ${fmt(p.wastePct)} %${p.offcutUsable ? ` · เศษใช้ต่อได้ ${fmt(p.offcutUsable / 1000, 2)} ม.` : ''}</small></div>
+        <div class="tw"><table class="pat"><tr><th style="width:74px">รูปแบบ</th><th style="width:80px">จำนวนเส้น</th><th>การตัดในเหล็ก 1 เส้น (${u.t})</th><th style="width:30%">รายการตัด</th><th style="width:80px">เศษ (${u.t})</th></tr>`;
+      p.patterns.forEach(pt => {
+        const refs = new Map(); pt.parts.forEach(x => refs.set(x.ref, (refs.get(x.ref) || 0) + 1));
+        const colorOf = ref => COLORS[[...refs.keys()].indexOf(ref) % COLORS.length];
+        const bar = pt.parts.map(x => `<span style="width:${x.len / p.stock * 100}%;background:${colorOf(x.ref)}" title="${x.ref} ${u.out(x.len)}">${u.out(x.len)}</span>`).join('') + (pt.rem > 0 ? `<span class="w" style="width:${pt.rem / p.stock * 100}%">${pt.rem >= res.minUse ? '★' : ''}</span>` : '');
+        const list = [...refs.entries()].map(([ref, n]) => { const len = pt.parts.find(x => x.ref === ref).len; return `${u.out(len)}${n > 1 ? ' × ' + n : ''} <small>(${ref})</small>`; }).join(' + ');
+        h += `<tr><td><b>${p.bar}-${pt.code}</b></td><td class="pcount">${pt.count}<small> เส้น</small></td><td><div class="bar">${bar}</div></td><td class="l">${list}</td><td class="${pt.rem >= res.minUse ? 'ok' : ''}">${u.out(pt.rem)}${pt.rem >= res.minUse ? ' ★' : ''}</td></tr>`;
+      });
+      h += `</table></div>`;
+    });
+    return h;
+  };
+
   BCL.renderSummary = function (box, state) {
     const u = BCL.units(state), ms = state.members || [];
     if (!ms.length) { box.innerHTML = `<div class="card"><h2>สรุป / Bar Cut List</h2><p class="hint" style="margin:0 16px">ยังไม่มีชิ้นส่วนที่ส่งมา — กลับไปหน้ารวม เลือกฐานราก/คาน แล้วกด "ส่งไป Bar Cut List →"</p></div>`; return; }
@@ -42,18 +60,7 @@
         h += `<tr><td><b>${bar}</b>${g ? ' · ' + g : ''}</td><td>${a.bars}</td><td>${fmt(a.weight)}</td><td>${fmt(a.wastePct)}</td><td>${b.bars}</td><td>${fmt(b.weight)}</td><td>${fmt(b.wastePct)}</td><td class="ok"><b>${rec}</b></td></tr>`; });
       h += `</table></div><p class="hint" style="margin:6px 0 12px">เลือกความยาวเหล็กเส้นต่อขนาดได้ใน ⚙ กฎโครงการ (ความยาวเหล็กเส้น) — แผนด้านล่างใช้ค่าตามกฎโครงการ</p>`;
     }
-    res.plan.forEach(p => {
-      h += `<div class="sz">${p.bar}${p.group ? ` <small>ชุด ${p.group}</small>` : ''} <small>เหล็กเส้น ${stockT(p.stock)} × ${p.bars} เส้น · ${p.patterns.length} รูปแบบ · เศษ ${fmt(p.wastePct)} %${p.offcutUsable ? ` · เศษใช้ต่อได้ ${fmt(p.offcutUsable / 1000, 2)} ม.` : ''}</small></div>
-        <div class="tw"><table class="pat"><tr><th style="width:56px">รูปแบบ</th><th style="width:70px">จำนวนเส้น</th><th>การตัดในเหล็ก 1 เส้น (${u.t})</th><th style="width:28%">รายการตัด</th><th style="width:90px">เศษ (${u.t})</th></tr>`;
-      p.patterns.forEach(pt => {
-        const refs = new Map(); pt.parts.forEach(x => refs.set(x.ref, (refs.get(x.ref) || 0) + 1));
-        const colorOf = ref => COLORS[[...refs.keys()].indexOf(ref) % COLORS.length];
-        const bar = pt.parts.map(x => `<span style="width:${x.len / p.stock * 100}%;background:${colorOf(x.ref)}" title="${x.ref} ${u.out(x.len)}">${u.out(x.len)}</span>`).join('') + (pt.rem > 0 ? `<span class="w" style="width:${pt.rem / p.stock * 100}%">${pt.rem >= res.minUse ? '★' : ''}</span>` : '');
-        const list = [...refs.entries()].map(([ref, n]) => { const len = pt.parts.find(x => x.ref === ref).len; return `${u.out(len)}${n > 1 ? ' × ' + n : ''} <small>(${ref})</small>`; }).join(' + ');
-        h += `<tr><td><b>${pt.code}</b></td><td>${pt.count}</td><td><div class="bar">${bar}</div></td><td class="l">${list}</td><td class="${pt.rem >= res.minUse ? 'ok' : ''}">${u.out(pt.rem)}${pt.rem >= res.minUse ? ' ★' : ''}</td></tr>`;
-      });
-      h += `</table></div>`;
-    });
+    h += BCL.planTablesHTML(state, res);
     h += `<p class="hint" style="margin:8px 0 0">★ = เศษยาวพอใช้ต่อ (≥ ${u.out(res.minUse)} ${u.t})</p></div>`;
 
     // ---------- ③ รายการเหล็กทั้งหมด ----------

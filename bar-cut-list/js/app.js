@@ -187,6 +187,7 @@
   $('#beamName').addEventListener('change', () => onModelChange());
   $('#btnPasteAll').addEventListener('click', () => { if (BCL.pasteAll(state)) onModelChange(); });
   $('#btnReset').addEventListener('click', () => {
+    if (page === 'slab') { if (confirm('ล้างผังพื้นที่กำลังวาด (ลบทุกแผ่น)?')) { state.slab = BCL.defaultSlab(state.slab.floor); BCL.save(state); showPage('slab'); } return; }
     if (page === 'footing') { if (confirm('ล้างข้อมูลฐานที่กำลังแก้กลับเป็นค่าเริ่มต้น?')) { state.footing = BCL.defaultFooting(); BCL.save(state); renderFooting(); } return; }
     if (page === 'beam') { if (confirm('ล้างข้อมูลชุดคานที่กำลังแก้ (กฎโครงการและรายการที่ส่งแล้วคงเดิม)?')) { const d = BCL.defaultState(2); state.beam = d.beam; onModelChange(); } return; }
     if (confirm('ล้างทั้งโครงการ (กฎโครงการ, ชิ้นส่วนที่ส่งแล้ว, ข้อมูลที่กำลังแก้) — ควรบันทึก JSON ไว้ก่อน ดำเนินการ?')) { state = BCL.defaultState(2); BCL.save(state); showPage(page); }
@@ -206,20 +207,21 @@
 
   /* ---------- หน้า: home | footing | beam | summary | cutsheet ---------- */
   let page = 'home';
-  const CLS = { home: 'tab-home', footing: 'tab-footing', beam: 'tab-model', summary: 'tab-summary', cutsheet: 'tab-cutsheet' };
+  const CLS = { home: 'tab-home', footing: 'tab-footing', slab: 'tab-slab', beam: 'tab-model', summary: 'tab-summary', cutsheet: 'tab-cutsheet' };
   function updateCrumb() {
     const home = '<a data-p="home">หน้ารวม</a>';
-    $('#crumb').innerHTML = page === 'home' ? '' : page === 'footing' ? `${home} › ฐานราก › ${state.footingEdit ? '<span class="editbadge">แก้ไข</span> ' : ''}<b>${state.footing.name}</b>` : page === 'beam' ? `${home} › คาน › ${state.beamEdit ? '<span class="editbadge">แก้ไข</span> ' : ''}<b>${[state.beam.floor, state.beam.name].filter(Boolean).join(' · ')}</b>` : `${home} › ${page === 'summary' ? 'สรุป & แผนตัด' : 'ใบตัดเหล็ก'}`;
+    $('#crumb').innerHTML = page === 'home' ? '' : page === 'footing' ? `${home} › ฐานราก › ${state.footingEdit ? '<span class="editbadge">แก้ไข</span> ' : ''}<b>${state.footing.name}</b>` : page === 'slab' ? `${home} › พื้น › <b>${[state.slab.floor, state.slab.name].filter(Boolean).join(' · ')}</b>` : page === 'beam' ? `${home} › คาน › ${state.beamEdit ? '<span class="editbadge">แก้ไข</span> ' : ''}<b>${[state.beam.floor, state.beam.name].filter(Boolean).join(' · ')}</b>` : `${home} › ${page === 'summary' ? 'สรุป & แผนตัด' : 'ใบตัดเหล็ก'}`;
     $('#crumb').querySelectorAll('[data-p]').forEach(a => a.onclick = () => showPage(a.dataset.p));
   }
   function showPage(p, keepScroll) {
     page = p; document.body.className = CLS[p];
     document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.page === p));
-    $('#pageHome').classList.toggle('hide', p !== 'home'); $('#pageFooting').classList.toggle('hide', p !== 'footing');
+    $('#pageHome').classList.toggle('hide', p !== 'home'); $('#pageFooting').classList.toggle('hide', p !== 'footing'); $('#pageSlab').classList.toggle('hide', p !== 'slab');
     $('#editor').classList.toggle('hide', p !== 'beam'); $('#pageSummary').classList.toggle('hide', p !== 'summary'); $('#pageCutsheet').classList.toggle('hide', p !== 'cutsheet');
     $('#membersBar').classList.toggle('hide', p !== 'beam' || !(state.members || []).length);
     if (p === 'home') renderHome();
     if (p === 'footing') renderFooting();
+    if (p === 'slab') BCL.renderSlab($('#pageSlab'), state, { change: updateCrumb });
     if (p === 'beam') { render(); updateBeamEditUI(); }
     if (p === 'summary') BCL.renderSummary($('#pageSummary'), state);
     if (p === 'cutsheet') BCL.renderCutsheet($('#pageCutsheet'), state);
