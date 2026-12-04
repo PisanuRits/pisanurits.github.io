@@ -52,6 +52,11 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 .doc .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .doc .n{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tag{height:26px;padding:0 10px;border-radius:999px;background:var(--s2);font-size:12px;display:flex;align-items:center;flex:none}
+.swipe{position:relative;border-radius:20px;overflow:hidden;transition:max-height .18s ease,opacity .18s ease;max-height:200px}
+.swipe.gone{max-height:0;opacity:0}
+.swipe .doc{position:relative;z-index:1;touch-action:pan-y;will-change:transform}
+.swdel{position:absolute;right:0;top:0;bottom:0;width:88px;border:0;background:#E5484D;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:600;padding:0}
+.swdel svg.i{width:22px;height:22px}
 .empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:48px 24px;color:var(--muted)}
 .empty .ill{width:84px;height:108px;border-radius:10px;border:1.5px dashed var(--line);display:flex;align-items:center;justify-content:center;color:var(--accent)}
 .nav{flex:none;height:calc(92px + var(--sb));padding:0 44px var(--sb);border-top:1px solid var(--s2);display:flex;justify-content:space-between;align-items:center;background:var(--bg)}
@@ -328,7 +333,9 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:999px;b
     <div class="sec">
       <div style="display:flex;justify-content:space-between;align-items:center"><label for="fname" class="lbl">ชื่อไฟล์</label><span style="font-size:12px;color:var(--accent);display:flex;align-items:center;gap:4px" id="fnameHint"><svg class="i" style="width:12px;height:12px"><use href="#i-spark"/></svg>ตั้งชื่ออัตโนมัติ · แตะเพื่อแก้</span></div>
       <div class="fname"><input id="fname" autocomplete="off"><span class="muted">.pdf</span><button class="ib" style="width:36px;height:36px;border-radius:10px;border:0;background:var(--s2)" id="fnameEdit" aria-label="แก้ไขชื่อไฟล์"><svg class="i" style="width:16px;height:16px"><use href="#i-edit"/></svg></button></div>
+      <p id="splitHint" class="muted" style="font-size:12px;margin:0 4px" hidden></p>
       <div class="card" style="margin-top:4px">
+        <label class="row" id="splitRow">ไฟล์ PDF<select id="split"><option value="one">รวมเป็นไฟล์เดียว</option><option value="each">แยก 1 ไฟล์ต่อแผ่น</option></select></label>
         <label class="row">ขนาดกระดาษ<select id="paper"><option value="a4">A4</option><option value="letter">Letter</option><option value="fit">ตามขนาดภาพ</option></select></label>
         <label class="row">คุณภาพ<select id="quality"><option value="high">สูง</option><option value="bal">สมดุล</option><option value="small">ไฟล์เล็ก</option></select></label>
         <div class="row"><span>ขนาดไฟล์โดยประมาณ</span><span class="muted" id="estSize">—</span></div>
@@ -336,7 +343,7 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:999px;b
     </div>
   </div>
   <div class="sheetbar">
-    <button class="btn pri" id="doDownload" style="height:56px;font-size:16px"><svg class="i"><use href="#i-dl"/></svg>ดาวน์โหลดลงเครื่อง</button>
+    <button class="btn pri" id="doDownload" style="height:56px;font-size:16px"><svg class="i"><use href="#i-dl"/></svg><span>ดาวน์โหลดลงเครื่อง</span></button>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <button class="btn" id="doShare"><svg class="i"><use href="#i-share"/></svg>แชร์</button>
       <button class="btn" id="doDrive"><svg class="i"><use href="#i-cloud"/></svg>Google Drive</button>

@@ -1,6 +1,6 @@
 /* Doc Scan — สแกนเอกสารเป็น PDF */
 'use strict';
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -245,7 +245,7 @@ async function saveDraft() {
   if (!pages.length) return;
   if (!draftId) { draftId = 'r' + Date.now(); draftCreated = Date.now(); }
   const rec = { id: draftId, created: draftCreated, updated: Date.now(), name: nameEdited ? $('fname').value : '', nameEdited,
-    paper: $('paper').dataset.set ? $('paper').value : '', quality: $('quality').dataset.set ? $('quality').value : '',
+    split: $('split').value, paper: $('paper').dataset.set ? $('paper').value : '', quality: $('quality').dataset.set ? $('quality').value : '',
     sheets, pages: pages.map((p) => ({ sheet: p.sheet || null, src: p.src, out: p.busy ? null : p.out, outW: p.outW, outH: p.outH, quad: p.quad, detected: p.detected,
       rot: p.rot, fine: p.fine, filter: p.filter, mode: p.mode, info: p.info, reviewed: p.reviewed })) };
   try { await DB.put(rec, 'drafts'); setDraftStat('saved'); } catch (e) { setDraftStat('error'); }
@@ -264,6 +264,7 @@ function resumeDraft(d) {
   Object.keys(sheets).forEach((k) => { const n = Number(String(k).slice(1)); if (n > sid) sid = n; });
   sessionMode = (pages[0] && pages[0].mode) || settings.defMode;
   if (nameEdited) $('fname').value = d.name;
+  if (d.split) $('split').value = d.split;
   if (d.paper) { $('paper').value = d.paper; $('paper').dataset.set = '1'; }
   if (d.quality) { $('quality').value = d.quality; $('quality').dataset.set = '1'; }
   pages.filter((p) => !p.out).forEach((p) => processPage(p));
@@ -274,10 +275,75 @@ function draftSheet(d) {
   openSheet('ฉบับร่าง · ' + d.pages.length + ' รูป', [
     { label: 'ทำต่อ', icon: 'i-edit', pri: true, on: () => resumeDraft(d) },
     { label: 'ลบฉบับร่าง', icon: 'i-trash', danger: true, on: () => openSheet('ลบฉบับร่างนี้?', [
-      { label: 'ยืนยันลบ', icon: 'i-trash', danger: true, on: async () => { await deleteDraft(d.id); loadDocs(); toast('ลบฉบับร่างแล้ว'); } },
+      { label: 'ยืนยันลบ', icon: 'i-trash', danger: true, on: () => deleteDraftWithUndo(d) },
       { label: 'ยกเลิก' }]) }
   ]);
 }
+/* Swipe a row left to reveal a trash button (iOS-style). onTap runs on a normal tap. */
+let openSwipe = null;
+function closeSwipe(except) {
+  if (openSwipe && openSwipe !== except) { openSwipe.row.style.transition = 'transform .2s ease'; openSwipe.row.style.transform = ''; openSwipe.wrap.classList.remove('open'); openSwipe = null; }
+}
+document.addEventListener('pointerdown', (e) => { if (openSwipe && !openSwipe.wrap.contains(e.target)) closeSwipe(); }, true);
+function swipeRow(row, label, onDelete, onTap) {
+  const wrap = document.createElement('div'); wrap.className = 'swipe';
+  const del = document.createElement('button'); del.className = 'swdel'; del.type = 'button';
+  del.setAttribute('aria-label', 'ลบ ' + label);
+  del.innerHTML = '<svg class="i"><use href="#i-trash"/></svg><span>ลบ</span>';
+  wrap.appendChild(del); wrap.appendChild(row);
+  const W = 88, me = { wrap, row };
+  let sx = 0, sy = 0, base = 0, x = 0, dragging = false, decided = false, pid = null, suppress = false;
+  row.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    sx = e.clientX; sy = e.clientY; base = wrap.classList.contains('open') ? -W : 0; x = base;
+    dragging = false; decided = false; pid = e.pointerId;
+  });
+  row.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== pid) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (!decided) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      decided = true;
+      if (Math.abs(dx) <= Math.abs(dy)) { pid = null; return; } // vertical: let the list scroll
+      dragging = true; closeSwipe(me);
+      try { row.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      row.style.transition = 'none';
+    }
+    if (!dragging) return;
+    x = Math.max(-W - 40, Math.min(0, base + dx));
+    row.style.transform = 'translateX(' + x + 'px)';
+  });
+  const end = (e) => {
+    if (e.pointerId !== pid) return;
+    pid = null;
+    if (!dragging) return;
+    dragging = false; suppress = true; setTimeout(() => { suppress = false; }, 50);
+    const open = x < -W / 2;
+    row.style.transition = 'transform .2s ease';
+    row.style.transform = open ? 'translateX(' + (-W) + 'px)' : '';
+    wrap.classList.toggle('open', open);
+    openSwipe = open ? me : (openSwipe === me ? null : openSwipe);
+  };
+  row.addEventListener('pointerup', end); row.addEventListener('pointercancel', end);
+  row.addEventListener('click', (e) => {
+    if (suppress) { e.preventDefault(); return; }
+    if (wrap.classList.contains('open')) { closeSwipe(); return; }
+    onTap();
+  });
+  del.addEventListener('click', () => { openSwipe = null; wrap.classList.add('gone'); setTimeout(onDelete, 180); });
+  return wrap;
+}
+async function deleteDocWithUndo(d) {
+  await DB.del(d.id);
+  docs = docs.filter((x) => x.id !== d.id); renderDocs();
+  toast('ลบ “' + d.name + '” แล้ว', 5000, { label: 'เลิกทำ', on: async () => { await DB.put(d); loadDocs(); } });
+}
+async function deleteDraftWithUndo(d) {
+  await deleteDraft(d.id);
+  drafts = drafts.filter((x) => x.id !== d.id); renderDrafts();
+  toast('ลบฉบับร่างแล้ว', 5000, { label: 'เลิกทำ', on: async () => { await DB.put(d, 'drafts'); loadDocs(); } });
+}
+
 function renderDrafts() {
   draftUrls.splice(0).forEach((u) => URL.revokeObjectURL(u));
   const box = $('draftList'); box.innerHTML = '';
@@ -290,8 +356,7 @@ function renderDrafts() {
     if (blob) { const u = URL.createObjectURL(blob); draftUrls.push(u); b.querySelector('img').src = u; }
     b.querySelector('.n').textContent = d.name || ('ฉบับร่าง · ' + MODE_LABEL[(first && first.mode) || 'doc']);
     b.querySelector('.muted').textContent = d.pages.length + ' รูป · แก้ล่าสุด ' + fmtDate(d.updated);
-    b.onclick = () => draftSheet(d);
-    box.appendChild(b);
+    box.appendChild(swipeRow(b, 'ฉบับร่าง', () => deleteDraftWithUndo(d), () => draftSheet(d)));
   });
 }
 
@@ -343,8 +408,7 @@ function renderDocs() {
     b.querySelector('.n').textContent = d.name;
     b.querySelector('.muted').textContent = d.pages + ' หน้า · ' + fmtSize(d.size) + ' · ' + fmtDate(d.created);
     const tg = b.querySelector('.tag'); tg.textContent = via[0]; tg.style.color = via[1];
-    b.onclick = () => docSheet(d);
-    box.appendChild(b);
+    box.appendChild(swipeRow(b, d.name, () => deleteDocWithUndo(d), () => docSheet(d)));
   });
 }
 function docSheet(d) {
@@ -352,9 +416,7 @@ function docSheet(d) {
     { label: 'ดาวน์โหลด', icon: 'i-dl', on: () => downloadBlob(d.blob, d.name + '.pdf') },
     { label: 'แชร์ / Google Drive', icon: 'i-share', on: () => shareBlob(d.blob, d.name + '.pdf') },
     { label: 'เปลี่ยนชื่อ', icon: 'i-edit', on: () => renameSheet(d) },
-    { label: 'ลบ', icon: 'i-trash', danger: true, on: () => openSheet('ลบ “' + d.name + '” ?', [
-      { label: 'ยืนยันลบ', icon: 'i-trash', danger: true, on: async () => { await DB.del(d.id); loadDocs(); toast('ลบแล้ว'); } },
-      { label: 'ยกเลิก' }]) }
+    { label: 'ลบ', icon: 'i-trash', danger: true, on: () => deleteDocWithUndo(d) }
   ]);
 }
 function renameSheet(d) {
@@ -826,6 +888,7 @@ function renderPages() {
   $('selGo').textContent = nSel > 6 ? 'รวมได้สูงสุด 6 ภาพ' : 'รวม ' + nSel + ' ภาพเป็นแผ่นเดียว';
   $('selHint').textContent = nSel < 2 ? 'แตะเลือกภาพที่จะรวมอย่างน้อย 2 ภาพ' : 'เลือกแล้ว ' + nSel + ' ภาพ';
   clearTimeout(estT); estT = setTimeout(updateEstimate, 150);
+  updateSplitHint();
 }
 function updateEstimate() {
   const Q = QUALITY[$('quality').value] || QUALITY.bal;
@@ -999,8 +1062,9 @@ async function jpegBytes(blob, side, q, half) {
   const b = await canvasToBlob(c, q);
   return { bytes: new Uint8Array(await b.arrayBuffer()), w: c.width, h: c.height };
 }
-async function buildPdf() {
+async function buildPdf(list) {
   await waitPages();
+  list = list || tiles();
   const Q = QUALITY[$('quality').value] || QUALITY.bal;
   const paper = $('paper').value;
   const { jsPDF } = window.jspdf;
@@ -1020,7 +1084,7 @@ async function buildPdf() {
     const k = Math.min(pw / j.w, ph / j.h), iw = j.w * k, ih = j.h * k;
     doc.addImage(j.bytes, 'JPEG', (pw - iw) / 2, (ph - ih) / 2, iw, ih, undefined, 'NONE');
   };
-  for (const t of tiles()) {
+  for (const t of list) {
     const p0 = t.pages[0];
     if (!t.sheet && p0.mode !== 'card') {
       if (p0.mode === 'book') { await placeImage(p0.out, 'L'); await placeImage(p0.out, 'R'); }
@@ -1044,6 +1108,20 @@ function downloadBlob(blob, name) {
   a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(u), 30000);
 }
+const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+async function shareFiles(files) {
+  const fs = files.map((f) => new File([f.blob], f.name, { type: 'application/pdf' }));
+  if (navigator.canShare && navigator.canShare({ files: fs })) {
+    try { await navigator.share({ files: fs, title: files.length > 1 ? files.length + ' ไฟล์' : files[0].name }); return 'shared'; }
+    catch (e) { if (e && e.name === 'AbortError') return 'cancel'; }
+  }
+  await downloadAll(files);
+  toast('เครื่องนี้แชร์ไฟล์ไม่ได้ จึงดาวน์โหลดให้แทน', 3500);
+  return 'downloaded';
+}
+async function downloadAll(files) {
+  for (let k = 0; k < files.length; k++) { downloadBlob(files[k].blob, files[k].name); if (k < files.length - 1) await sleep(450); }
+}
 async function shareBlob(blob, name) {
   const file = new File([blob], name, { type: 'application/pdf' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -1054,7 +1132,18 @@ async function shareBlob(blob, name) {
   toast('เครื่องนี้แชร์ไฟล์ไม่ได้ จึงดาวน์โหลดให้แทน', 3500);
   return 'downloaded';
 }
-let exporting = false;
+let exporting = false, exportedIds = [];
+function splitOn() { return $('split').value === 'each' && tiles().length > 1; }
+function tilePages(t) { return !t.sheet && t.pages[0].mode === 'book' ? 2 : 1; }
+function splitNames(base, n) { const w = String(n).length; return Array.from({ length: n }, (_, k) => base + '_' + String(k + 1).padStart(w, '0')); }
+function updateSplitHint() {
+  const n = tiles().length;
+  $('splitRow').hidden = n < 2;
+  const base = cleanName($('fname').value) || 'scan';
+  if (splitOn()) { const nm = splitNames(base, n); $('splitHint').textContent = 'จะได้ ' + n + ' ไฟล์: ' + nm[0] + '.pdf … ' + nm[n - 1] + '.pdf'; $('splitHint').hidden = false; }
+  else $('splitHint').hidden = true;
+  $('doDownload').lastChild.textContent = splitOn() ? 'ดาวน์โหลด ' + n + ' ไฟล์' : 'ดาวน์โหลดลงเครื่อง';
+}
 async function doExport(via) {
   if (exporting) return;
   exporting = true;
@@ -1062,21 +1151,41 @@ async function doExport(via) {
   try {
     const name = cleanName($('fname').value) || makeName();
     $('fname').value = name;
-    const blob = await buildPdf();
-    const file = name + '.pdf';
+    const ts = tiles(), split = splitOn();
+    const groups = split ? ts.map((t) => [t]) : [ts];
+    const names = split ? splitNames(name, ts.length) : [name];
+    const files = [];
+    for (let k = 0; k < groups.length; k++) {
+      if (split) toast('กำลังสร้างไฟล์ ' + (k + 1) + '/' + groups.length + '…', 1200);
+      const blob = await buildPdf(groups[k]);
+      files.push({ blob, name: names[k] + '.pdf', base: names[k], tiles: groups[k] });
+    }
     let res = 'downloaded';
-    if (via === 'download') { downloadBlob(blob, file); toast('ดาวน์โหลดแล้ว: ' + file); }
-    else {
+    if (via === 'download') {
+      if (files.length > 1 && IS_IOS) {
+        toast('เลือก “บันทึกไปยังไฟล์” เพื่อเก็บทั้ง ' + files.length + ' ไฟล์', 3000);
+        res = await shareFiles(files); if (res === 'shared') res = 'downloaded';
+      } else {
+        await downloadAll(files);
+        toast(files.length > 1 ? 'ดาวน์โหลด ' + files.length + ' ไฟล์แล้ว (ถ้าเบราว์เซอร์ถาม ให้กด “อนุญาต”)' : 'ดาวน์โหลดแล้ว: ' + files[0].name, files.length > 1 ? 4000 : 2600);
+      }
+    } else {
       if (via === 'drive') toast('เลือก “Drive” ในเมนูแชร์ แล้วเลือกโฟลเดอร์', 2500);
-      res = await shareBlob(blob, file);
+      res = await shareFiles(files);
     }
     if (res === 'cancel') return;
-    // remember it on the home screen
+    // remember them on the home screen (replace whatever this session exported before)
     if (!sessionDocId) { sessionDocId = 'd' + Date.now(); settings.counter++; saveSettings(); }
-    const t = await jpegBytes(pages[0].out, 240, 0.7);
-    await DB.put({ id: sessionDocId, name, type: pages[0].mode, pages: pdfPageCount(), size: blob.size, created: Date.now(),
-      blob, thumb: new Blob([t.bytes], { type: 'image/jpeg' }), via: res === 'shared' ? (via === 'drive' ? 'drive' : 'share') : 'download' });
-    thumbUrls.delete(sessionDocId);
+    for (const id of exportedIds) { try { await DB.del(id); } catch (e) { /* ignore */ } }
+    exportedIds = [];
+    const viaTag = res === 'shared' ? (via === 'drive' ? 'drive' : 'share') : 'download';
+    for (let k = 0; k < files.length; k++) {
+      const f = files[k], id = files.length > 1 ? sessionDocId + '_' + (k + 1) : sessionDocId;
+      const first = f.tiles[0].pages[0], th = await jpegBytes(first.out, 240, 0.7);
+      await DB.put({ id, name: f.base, type: first.mode, pages: f.tiles.reduce((n, t) => n + tilePages(t), 0), size: f.blob.size,
+        created: Date.now() - k, blob: f.blob, thumb: new Blob([th.bytes], { type: 'image/jpeg' }), via: viaTag });
+      thumbUrls.delete(id); exportedIds.push(id);
+    }
     sessionSaved = true;
     clearTimeout(draftT);
     if (draftId) { await deleteDraft(draftId); draftId = null; draftCreated = 0; }
@@ -1090,6 +1199,7 @@ async function doExport(via) {
 function clearSession() {
   clearTimeout(draftT);
   pages.forEach((p) => p.outUrl && URL.revokeObjectURL(p.outUrl));
+  exportedIds = []; $('split').value = 'one';
   pages = []; sheets = {}; sessionDocId = null; sessionSaved = false; nameEdited = false; dispFor = null; selecting = false; selIds.clear();
   draftId = null; draftCreated = 0;
   $('paper').dataset.set = ''; $('quality').dataset.set = '';
@@ -1200,7 +1310,8 @@ $('fine').addEventListener('input', (e) => {
 });
 $('expBack').onclick = () => { const i = pages.findIndex((p) => !p.reviewed); cropReturn = 'flow'; openCrop(i < 0 ? pages.length - 1 : i); };
 $('expHome').onclick = leaveExport;
-$('fname').addEventListener('input', () => { nameEdited = true; scheduleDraft(); });
+$('fname').addEventListener('input', () => { nameEdited = true; scheduleDraft(); updateSplitHint(); });
+$('split').addEventListener('change', () => { sessionSaved = false; updateSplitHint(); scheduleDraft(); });
 $('fnameEdit').onclick = () => { const f = $('fname'); f.focus(); f.select(); };
 $('paper').addEventListener('change', () => { $('paper').dataset.set = '1'; scheduleDraft(); });
 $('quality').addEventListener('change', () => { $('quality').dataset.set = '1'; updateEstimate(); scheduleDraft(); });
