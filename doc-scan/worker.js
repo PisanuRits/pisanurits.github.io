@@ -24,7 +24,8 @@ function handle(msg) {
 self.onmessage = function (m) { if (ready) handle(m); else queue.push(m); };
 
 try {
-  importScripts('vendor/opencv.js', 'cvproc.js');
+  var q = self.location.search || ''; // ?v=<release> so a new release never mixes with a cached cvproc.js
+  importScripts('vendor/opencv.js', 'cvproc.js' + q);
   var done = function () {
     if (ready) return;
     ready = true;

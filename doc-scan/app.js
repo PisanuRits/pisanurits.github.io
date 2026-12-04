@@ -1,6 +1,22 @@
 /* Doc Scan — สแกนเอกสารเป็น PDF */
 'use strict';
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
+/* If the page (index.html) and this script come from different releases, the browser served a stale
+   copy of one of them: clear our caches and reload once so both match. */
+(function () {
+  const meta = document.querySelector('meta[name="app-version"]');
+  const htmlV = meta ? meta.content : '';
+  if (htmlV === VERSION) return;
+  const key = 'docscan-fix-' + VERSION + '-' + htmlV;
+  if (sessionStorage.getItem(key)) return;
+  sessionStorage.setItem(key, '1');
+  const go = () => location.reload();
+  (window.caches ? caches.keys().then((ks) => Promise.all(ks.filter((k) => k.indexOf('doc-scan-') === 0).map((k) => caches.delete(k)))) : Promise.resolve())
+    .then(() => (navigator.serviceWorker ? navigator.serviceWorker.getRegistrations() : []))
+    .then((regs) => Promise.all((regs || []).map((r) => r.update().catch(() => {}))))
+    .finally(go);
+  throw new Error('Doc Scan: reloading to finish update');
+})();
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -63,7 +79,7 @@ const wCalls = new Map();
 const readyWaiters = [];
 function startWorker() {
   $('loading').classList.add('on');
-  worker = new Worker('worker.js');
+  worker = new Worker('worker.js?v=' + VERSION);
   worker.onmessage = (e) => {
     const d = e.data;
     if (d.type === 'ready') { wReady = true; $('loading').classList.remove('on'); readyWaiters.splice(0).forEach((f) => f()); return; }
@@ -1339,7 +1355,20 @@ document.addEventListener('visibilitychange', () => {
 renderChips();
 loadDocs();
 startWorker();
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  let swReg = null, hadController = !!navigator.serviceWorker.controller, reloading = false;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; r.update().catch(() => {}); }).catch(() => {});
+  });
+  // check for a new release whenever the app comes back to the foreground
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && swReg) swReg.update().catch(() => {}); });
+  // a new release took over: reload now if nothing is in progress, otherwise offer it
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) { hadController = true; return; }
+    if (reloading) return;
+    const busy = pages.length && !$('home').classList.contains('on');
+    if (!busy) { reloading = true; location.reload(); return; }
+    toast('มีเวอร์ชันใหม่ของแอป', 15000, { label: 'อัปเดต', on: async () => { reloading = true; if (pages.length && !sessionSaved) await saveDraft(); location.reload(); } });
+  });
 }
 window.__docscan = { pages: () => pages, settings: () => settings, VERSION };
