@@ -132,7 +132,7 @@ table.sc td.s span{display:inline-block;min-width:21px;padding:2px 0;border-radi
 <div id="toast"></div>
 <script type="module">
 // ===================== ตั้งค่า =====================
-const APP_VERSION = '0.2.4';
+const APP_VERSION = '0.2.5';
 // วางค่า firebaseConfig จาก Firebase console ตรงนี้ (ดูขั้นตอนใน README.md)
 // ถ้าเป็น null แอปจะทำงานใน "โหมดทดลอง" เก็บข้อมูลในเครื่องนี้เท่านั้น
 const FIREBASE_CONFIG = {
@@ -544,9 +544,12 @@ function scorecard(x, par, L = H18) {
     <tr><td class="l mut">Hazard</td>${hs.map(h => `<td><div class="hzc">${x.hz[h].split('').map(k => HZ[k].mini()).join('')}</div></td>`).join('')}<td></td></tr></table></div>`;
   };
   const tot = L.filter(h => x.s[h] != null).length;
+  const pH = L.filter(h => x.s[h] != null && x.p[h] != null);
+  const pAvg = pH.length ? (sum(pH.map(h => x.p[h])) / pH.length).toFixed(2) : null;
   const tables = L.length === 18 && L.every((h, k) => h === k) ? `${half(H18.slice(0, 9), 'OUT')}<div style="height:10px"></div>${half(H18.slice(9), 'IN')}`
     : L.length > 9 ? `${half(L.slice(0, 9), 'รวม')}<div style="height:10px"></div>${half(L.slice(9), 'รวม')}` : half(L, 'รวม');
   return `${tables}
+    ${pAvg ? `<div class="row" style="margin-top:10px;background:#f3f5f1;border-radius:10px;padding:8px 12px"><span class="grow">Putt เฉลี่ย</span><b style="font-size:18px">${pAvg}</b><span class="mut small">/ หลุม (${pH.length} หลุม)</span></div>` : ''}
     <div class="row" style="margin-top:10px"><div class="grow mut small">◎ อีเกิล · ○ เบอร์ดี้ · △ โบกี้ · □ ดับเบิล · ⧈ ทริปเปิล+ · FW ← ● → = ซ้าย/ตรง/ขวา</div>
     <div><b style="font-size:20px">${tot ? sum(L.map(h => x.s[h])) : '–'}</b></div></div>`;
 }
@@ -602,6 +605,23 @@ function vStats() {
   const per18 = n => holes ? (n / holes * 18).toFixed(1) : '–';
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '–';
   const fwN = fw.L + fw.H + fw.R;
+  // พัตต์เฉลี่ยต่อหลุม 10 รอบหลังสุด (รวม 9 และ 18 หลุม, นับเฉพาะหลุมที่กรอก Putt)
+  let p10 = 0, n10 = 0;
+  mine.slice(0, 10).forEach(({r, x}) => holesOf(r).forEach(i => { if (x.s[i] != null && x.p[i] != null) { p10 += x.p[i]; n10++; } }));
+  const put10 = n10 ? (p10 / n10).toFixed(2) : '–';
+  // กราฟพัตต์ต่อหลุม 10 รอบหลังสุด (เก่า → ใหม่) + เส้นประค่าเฉลี่ย
+  const pr = mine.slice(0, 10).map(({r, x}) => { const hs = holesOf(r).filter(i => x.s[i] != null && x.p[i] != null); return hs.length ? {v: sum(hs.map(i => x.p[i])) / hs.length, d: r.date, n9: holesOf(r).length < 18} : null; }).filter(Boolean).reverse();
+  let pchart = '';
+  if (pr.length > 1) {
+    const vs = pr.map(o => o.v), a = sum(vs) / vs.length, mn = Math.min(...vs, a) - .15, mx = Math.max(...vs, a) + .15, W = 320, Hh = 120, L0 = 16, B = 22;
+    const X = k => L0 + k / (vs.length - 1) * (W - L0 * 2), Y = v => 14 + (mx - v) / (mx - mn) * (Hh - 14 - B);
+    pchart = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="พัตต์ต่อหลุม ${pr.length} รอบหลังสุด">
+      <line x1="${L0}" x2="${W - L0}" y1="${Y(a)}" y2="${Y(a)}" stroke="#9aa39d" stroke-dasharray="4 4"/><text x="${L0 + 4}" y="${Y(a) + 13}" font-size="10" text-anchor="start" fill="#6b756f">เฉลี่ย ${a.toFixed(2)}</text>
+      <polyline fill="none" stroke="#185FA5" stroke-width="2.5" points="${vs.map((v, k) => X(k) + ',' + Y(v)).join(' ')}"/>
+      ${pr.map((o, k) => `<circle cx="${X(k)}" cy="${Y(o.v)}" r="4" fill="${o.n9 ? '#fff' : '#185FA5'}" stroke="#185FA5" stroke-width="2"/><text x="${X(k)}" y="${Y(o.v) - 8}" font-size="10" text-anchor="middle" fill="#1c2420">${o.v.toFixed(2)}</text>
+        <text x="${X(k)}" y="${Hh - 6}" font-size="9" text-anchor="middle" fill="#6b756f">${fmtDate(o.d).replace(/ \d+$/, '')}</text>`).join('')}</svg>
+      <div class="mut small">● 18 หลุม · ○ 9 หลุม · ยิ่งต่ำยิ่งดี</div>`;
+  }
   const trend = full.slice(0, 12).reverse();
   let spark = '';
   if (trend.length > 1) {
@@ -613,13 +633,15 @@ function vStats() {
   const dc = [['e', 'อีเกิล-', '#b8860b'], ['b', 'เบอร์ดี้', '#185FA5'], ['p', 'พาร์', '#2e7d4f'], ['bo', 'โบกี้', '#e8a19a'], ['d', 'ดับเบิล+', '#c0392b']];
   return shell('สถิติ', `<div class="card">${pick}${yrs}
     <div class="kpis"><div class="kpi"><b>${mine.length}</b><span>รอบ</span></div><div class="kpi"><b>${avg(scores)}</b><span>สกอร์เฉลี่ย (18 หลุม)</span></div><div class="kpi"><b>${scores.length ? Math.min(...scores) : '–'}</b><span>ดีที่สุด (18 หลุม)</span></div>
-    <div class="kpi"><b>${putN ? (putH / putN * 18).toFixed(1) : '–'}</b><span>พัตต์ / 18 หลุม</span></div><div class="kpi"><b>${pct(girY, girN)}</b><span>GIR</span></div><div class="kpi"><b>${pct(fw.H, fwN)}</b><span>Fairway ตรง</span></div></div></div>
+    <div class="kpi"><b>${putN ? (putH / putN).toFixed(2) : '–'}</b><span>พัตต์ / หลุม (ทุกรอบ)</span></div><div class="kpi"><b>${put10}</b><span>พัตต์ / หลุม (10 รอบหลังสุด)</span></div><div class="kpi"><b>${pct(girY, girN)}</b><span>GIR</span></div></div></div>
+    ${pchart ? `<div class="card"><h3>พัตต์ต่อหลุม (${pr.length} รอบหลังสุด)</h3>${pchart}</div>` : ''}
     ${spark ? `<div class="card"><h3>แนวโน้มสกอร์ (ล่าสุด ${trend.length} รอบ)</h3>${spark}</div>` : ''}
     <div class="card"><h3>การกระจายสกอร์ (${holes} หลุม)</h3><div class="bar">${dc.map(([k, , c]) => `<i style="width:${holes ? dist[k] / holes * 100 : 0}%;background:${c}"></i>`).join('')}</div>
     <div class="row wrap small" style="margin-top:8px;gap:12px">${dc.map(([k, t, c]) => `<span><span style="color:${c}">■</span> ${t} ${pct(dist[k], holes)}</span>`).join('')}</div></div>
     <div class="card"><div class="tw"><table>
     <tr><td class="l">รอบ 9 หลุม: เฉลี่ย / ดีสุด</td><td>${avg(scores9)} / ${scores9.length ? Math.min(...scores9) : '–'}</td></tr>
     <tr><td class="l">เฉลี่ยหลุม Par 3 / 4 / 5</td><td>${[3, 4, 5].map(k => avg(byPar[k])).join(' / ')}</td></tr>
+    <tr><td class="l">Fairway ตรง</td><td>${pct(fw.H, fwN)}</td></tr>
     <tr><td class="l">Fairway ซ้าย / ตรง / ขวา</td><td>${pct(fw.L, fwN)} / ${pct(fw.H, fwN)} / ${pct(fw.R, fwN)}</td></tr>
     <tr><td class="l">โทษเฉลี่ย / รอบ</td><td>${per18(pen)}</td></tr>
     <tr><td class="l">ทราย / น้ำ / OB ต่อรอบ</td><td>${per18(hz.S)} / ${per18(hz.W)} / ${per18(hz.O)}</td></tr></table></div></div>
