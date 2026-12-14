@@ -1,0 +1,69 @@
+rules_version = '2';
+// กฎความปลอดภัยของก๊วนกอล์ฟ v0.2.0
+// - ต้องล็อกอิน Google ก่อนทุกครั้ง
+// - เข้าห้องได้ต่อเมื่อ PIN ตรง (ตรวจที่ server เดาข้ามจากหน้าเว็บไม่ได้)
+// - คะแนนเขียนได้เฉพาะของตัวเอง และเฉพาะตอนห้องยังเล่นอยู่
+// - ห้องที่จบแล้ว ทุกคนที่ล็อกอินดูย้อนหลังได้
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email != null && request.auth.token.email_verified == true; }
+    function me() { return request.auth.token.email.lower(); }
+    function roomPath(rid) { return /databases/$(db)/documents/rooms/$(rid); }
+    function room(rid) { return get(roomPath(rid)).data; }
+
+    match /users/{email} {
+      allow read: if signedIn();
+      allow write: if signedIn() && email == me();
+    }
+
+    match /courses/{id} {
+      allow read, write: if signedIn();
+    }
+
+    match /rooms/{rid} {
+      allow read: if signedIn();
+
+      // สร้างห้อง: ผู้สร้างเป็น host และเป็นผู้เล่นคนเดียว ต้องตั้ง PIN พร้อมกัน
+      allow create: if signedIn()
+        && request.resource.data.host == me()
+        && request.resource.data.playerEmails == [me()]
+        && request.resource.data.status == 'live'
+        && existsAfter(/databases/$(db)/documents/rooms/$(rid)/secret/pin);
+
+      // host แก้ได้ทุกอย่าง / คนอื่นทำได้แค่ "เพิ่มตัวเองเข้าห้อง" พร้อมเอกสาร join ที่ PIN ถูกต้อง
+      allow update: if signedIn() && (
+        resource.data.host == me()
+        || (resource.data.status == 'live'
+            && !(me() in resource.data.playerEmails)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players', 'playerEmails'])
+            && request.resource.data.playerEmails == resource.data.playerEmails.concat([me()])
+            && request.resource.data.players.diff(resource.data.players).affectedKeys().hasOnly([me()])
+            && existsAfter(/databases/$(db)/documents/rooms/$(rid)/joins/$(me())))
+      );
+
+      allow delete: if signedIn() && resource.data.host == me();
+
+      // PIN ของห้อง: host อ่าน/เปลี่ยนได้คนเดียว
+      match /secret/{d} {
+        allow read: if signedIn() && room(rid).host == me();
+        allow write: if signedIn() && getAfter(roomPath(rid)).data.host == me();
+        allow delete: if signedIn() && room(rid).host == me();
+      }
+
+      // คำขอเข้าห้อง: ต้องเป็นของตัวเองและ PIN ตรง
+      match /joins/{email} {
+        allow create: if signedIn() && email == me()
+          && request.resource.data.pin == get(/databases/$(db)/documents/rooms/$(rid)/secret/pin).data.pin;
+        allow read: if signedIn() && (email == me() || room(rid).host == me());
+        allow delete: if signedIn() && room(rid).host == me();
+      }
+
+      // คะแนน: ผู้เล่นในห้องดูได้ระหว่างเล่น / ห้องจบแล้วทุกคนดูได้ / เขียนได้เฉพาะของตัวเอง
+      match /scores/{email} {
+        allow read: if signedIn() && (room(rid).status == 'done' || me() in room(rid).playerEmails);
+        allow write: if signedIn() && email == me() && room(rid).status == 'live' && me() in room(rid).playerEmails;
+        allow delete: if signedIn() && room(rid).host == me();
+      }
+    }
+  }
+}
