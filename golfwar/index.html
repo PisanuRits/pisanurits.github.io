@@ -131,7 +131,7 @@ table.sc td.s span{display:inline-block;min-width:21px;padding:2px 0;border-radi
 <div id="toast"></div>
 <script type="module">
 // ===================== ตั้งค่า =====================
-const APP_VERSION = '0.2.2';
+const APP_VERSION = '0.2.3';
 // วางค่า firebaseConfig จาก Firebase console ตรงนี้ (ดูขั้นตอนใน README.md)
 // ถ้าเป็น null แอปจะทำงานใน "โหมดทดลอง" เก็บข้อมูลในเครื่องนี้เท่านั้น
 const FIREBASE_CONFIG = {
@@ -351,7 +351,9 @@ addEventListener('hashchange', () => { S.ui.scroll = true; render(); });
 const roomById = id => S.rooms.find(r => r.id === id);
 const inRoom = r => !!(r && r.players && r.players[S.me.email]);
 const isHost = r => !!(r && r.host === S.me.email);
-const inviteUrl = id => location.origin + location.pathname + '#/join/' + id;
+// ?openExternalBrowser=1 = ให้ LINE เปิดลิงก์ในเบราว์เซอร์ปกติ (Google ไม่ให้ล็อกอินในเบราว์เซอร์ในแอป)
+const inviteUrl = id => location.origin + location.pathname + '?openExternalBrowser=1#/join/' + id;
+const inApp = /Line\/|FBAN|FBAV|Instagram|; wv\)/i.test(navigator.userAgent);
 
 function startData() {
   dataSubs.forEach(f => f && f()); dataSubs = [];
@@ -391,6 +393,8 @@ function vLogin() {
   const j = route()[0] === 'join';
   return `<div class="login"><div class="logo">⛳</div><h2>GolfWar</h2>
   <p class="mut">${j ? 'เข้าสู่ระบบก่อน แล้วกรอก PIN เพื่อเข้าห้อง' : 'เข้าสู่ระบบด้วยบัญชี Google'}</p>
+  ${inApp ? `<div class="card" style="text-align:left;background:#fff4cf"><b>เปิดในเบราว์เซอร์ก่อน</b><div class="small">Google ไม่อนุญาตให้ล็อกอินในเบราว์เซอร์ของ LINE/Facebook · กดปุ่มด้านล่างเพื่อเปิดใน Chrome/Safari หรือกดเมนู ⋮ แล้วเลือก "เปิดในเบราว์เซอร์"</div>
+  <div style="height:8px"></div><a class="btn" href="${location.origin + location.pathname}?openExternalBrowser=1${location.hash}">เปิดในเบราว์เซอร์</a></div>` : ''}
   <button class="btn big" data-act="signin">เข้าสู่ระบบด้วย Google</button>
   <p class="mut" style="margin-top:30px">v${APP_VERSION}</p></div>`;
 }
