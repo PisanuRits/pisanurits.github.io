@@ -111,6 +111,7 @@ a.nm{color:var(--g);text-decoration:none;font-weight:600}
 table.sc td,table.sc th{padding:5px 1px;font-size:12.5px;min-width:23px}
 table.sc td.l,table.sc th.l{padding-right:4px}
 table.sc td.sum{font-weight:700;background:#f5f8f5}
+table.sc td.s svg{display:block;margin:0 auto}
 table.sc td.s span{display:inline-block;min-width:21px;padding:2px 0;border-radius:6px;border:1.5px solid transparent}
 .hzc{display:flex;flex-direction:column;align-items:center;gap:2px;line-height:1}
 .hzc .ob{font-size:10px;color:#A32D2D}
@@ -131,7 +132,7 @@ table.sc td.s span{display:inline-block;min-width:21px;padding:2px 0;border-radi
 <div id="toast"></div>
 <script type="module">
 // ===================== ตั้งค่า =====================
-const APP_VERSION = '0.2.3';
+const APP_VERSION = '0.2.4';
 // วางค่า firebaseConfig จาก Firebase console ตรงนี้ (ดูขั้นตอนใน README.md)
 // ถ้าเป็น null แอปจะทำงานใน "โหมดทดลอง" เก็บข้อมูลในเครื่องนี้เท่านั้น
 const FIREBASE_CONFIG = {
@@ -202,6 +203,18 @@ function scClass(v, par) {
   if (v == null) return '';
   const d = v - par;
   return d <= -2 ? 'sc-eagle' : d === -1 ? 'sc-birdie' : d === 0 ? '' : d === 1 ? 'sc-bogey' : 'sc-dbl';
+}
+// สัญลักษณ์บนสกอร์การ์ด: ◎ อีเกิล, ○ เบอร์ดี้, พาร์ไม่มีกรอบ, △ โบกี้, □ ดับเบิล, ⧈ ทริปเปิล+
+function scSym(v, par) {
+  if (v == null) return '';
+  const d = v - par, c = d < 0 ? '#185FA5' : d > 0 ? '#A32D2D' : '#1c2420';
+  const st = `fill="none" stroke="${c}" stroke-width="1.6"`;
+  const shape = d <= -2 ? `<circle cx="14" cy="14" r="12.5" ${st}/><circle cx="14" cy="14" r="9.5" ${st}/>`
+    : d === -1 ? `<circle cx="14" cy="14" r="11.5" ${st}/>`
+    : d === 1 ? `<path d="M14 1.5 L26.5 25.5 L1.5 25.5 Z" ${st} stroke-linejoin="round"/>`
+    : d === 2 ? `<rect x="2.5" y="2.5" width="23" height="23" ${st}/>`
+    : d >= 3 ? `<rect x="1" y="1" width="26" height="26" ${st}/><rect x="4" y="4" width="20" height="20" ${st}/>` : '';
+  return `<svg width="24" height="24" viewBox="0 0 28 28" aria-label="${v}"><title>${v}</title>${shape}<text x="14" y="${d === 1 ? 21 : 18.5}" text-anchor="middle" font-size="${d === 1 ? 12 : 14}" font-weight="700" fill="${c}" font-family="inherit">${v}</text></svg>`;
 }
 const isGir = (s, p, par) => s != null && p != null && s - p <= par - 2;
 
@@ -523,7 +536,7 @@ function scorecard(x, par, L = H18) {
     return `<div class="tw"><table class="sc">
     <tr><th class="l">หลุม</th>${hs.map(h => `<th>${h + 1}</th>`).join('')}<th>${lbl}</th></tr>
     <tr><td class="l mut">Par</td>${hs.map(h => `<td>${par[h]}</td>`).join('')}<td class="sum">${sum(hs.map(h => par[h]))}</td></tr>
-    <tr><td class="l"><b>สกอร์</b></td>${hs.map(h => `<td class="s"><span class="${scClass(x.s[h], par[h])}">${x.s[h] ?? ''}</span></td>`).join('')}<td class="sum">${has('s') ? t('s') : ''}</td></tr>
+    <tr><td class="l"><b>สกอร์</b></td>${hs.map(h => `<td class="s">${scSym(x.s[h], par[h])}</td>`).join('')}<td class="sum">${has('s') ? t('s') : ''}</td></tr>
     <tr><td class="l mut">On</td>${hs.map(h => `<td>${x.s[h] != null && x.p[h] != null ? x.s[h] - x.p[h] : ''}</td>`).join('')}<td></td></tr>
     <tr><td class="l mut">Putt</td>${hs.map(h => `<td>${x.p[h] ?? ''}</td>`).join('')}<td class="sum">${has('p') ? t('p') : ''}</td></tr>
     <tr><td class="l mut">โทษ</td>${hs.map(h => `<td>${x.pen[h] || ''}</td>`).join('')}<td class="sum">${t('pen') || ''}</td></tr>
@@ -534,7 +547,7 @@ function scorecard(x, par, L = H18) {
   const tables = L.length === 18 && L.every((h, k) => h === k) ? `${half(H18.slice(0, 9), 'OUT')}<div style="height:10px"></div>${half(H18.slice(9), 'IN')}`
     : L.length > 9 ? `${half(L.slice(0, 9), 'รวม')}<div style="height:10px"></div>${half(L.slice(9), 'รวม')}` : half(L, 'รวม');
   return `${tables}
-    <div class="row" style="margin-top:10px"><div class="grow mut small">ฟ้า = เบอร์ดี้ · เหลือง = อีเกิล · แดง = โบกี้ขึ้นไป · FW ← ● → = ซ้าย/ตรง/ขวา</div>
+    <div class="row" style="margin-top:10px"><div class="grow mut small">◎ อีเกิล · ○ เบอร์ดี้ · △ โบกี้ · □ ดับเบิล · ⧈ ทริปเปิล+ · FW ← ● → = ซ้าย/ตรง/ขวา</div>
     <div><b style="font-size:20px">${tot ? sum(L.map(h => x.s[h])) : '–'}</b></div></div>`;
 }
 
