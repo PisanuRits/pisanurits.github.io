@@ -137,7 +137,8 @@ const APP_VERSION = '0.2.7';
 // ถ้าเป็น null แอปจะทำงานใน "โหมดทดลอง" เก็บข้อมูลในเครื่องนี้เท่านั้น
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyBxjNEgjK3weqiJP2CgAsz4aaEoc8xROck",
-  authDomain: "golfwar-c8f96.firebaseapp.com",
+  // ล็อกอินผ่านโดเมนเดียวกับแอป (ไฟล์ตัวช่วยอยู่ที่ /__/auth/) เพื่อให้ Safari/iPhone ล็อกอินได้
+  authDomain: /[?&]ad=fb/.test(location.search) ? "golfwar-c8f96.firebaseapp.com" : (/[?&]ad=gh/.test(location.search) || localStorage.getItem('gw:ad') === 'gh') ? "pisanurits.github.io" : "golfwar-c8f96.firebaseapp.com",
   projectId: "golfwar-c8f96",
   storageBucket: "golfwar-c8f96.firebasestorage.app",
   messagingSenderId: "961870315712",
