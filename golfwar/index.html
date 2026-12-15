@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -92,6 +92,20 @@ nav.tabs a.on{color:var(--g);font-weight:700}
 .pick button.on{border-color:var(--g);background:var(--g);color:#fff}
 .pick button.on small{color:#d7eadc}
 .pick button:disabled{opacity:.35}
+table.grid{width:100%}
+table.grid th,table.grid td{padding:4px 2px;text-align:center}
+table.grid th{font-size:11px}
+table.grid tr.tot td{border-bottom:0;padding-top:8px}
+.gin{width:42px;height:40px;text-align:center;font-size:18px;font-weight:600;border:1px solid var(--line);border-radius:10px;background:#fff}
+.gin.sm{width:32px}
+.gin:focus{outline:2px solid var(--g2);border-color:transparent}
+.gfw{width:32px;height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:16px;color:var(--mut);cursor:pointer}
+.gfw.hit{color:var(--g);border-color:var(--g)}
+.ghz{display:flex;gap:2px;justify-content:center}
+.ghz button{width:25px;height:30px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:0;font-size:10px;font-weight:700;color:#999;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ghz button.on.S{background:#FAEEDA;border-color:#BA7517}
+.ghz button.on.W{background:#E6F1FB;border-color:#185FA5}
+.ghz button.on.O{background:#FCEBEB;border-color:#A32D2D;color:#791F1F}
 .holes{display:grid;grid-template-columns:repeat(9,1fr);gap:5px;margin-top:6px}
 .holes button{border:0;border-radius:8px;padding:7px 0;background:#eeede6;font-weight:600;cursor:pointer;font-size:14px}
 .holes button.done{background:var(--gl);color:var(--g)}
@@ -132,7 +146,7 @@ table.sc td.s span{display:inline-block;min-width:21px;padding:2px 0;border-radi
 <div id="toast"></div>
 <script type="module">
 // ===================== ตั้งค่า =====================
-const APP_VERSION = '0.2.9';
+const APP_VERSION = '0.3.0';
 // วางค่า firebaseConfig จาก Firebase console ตรงนี้ (ดูขั้นตอนใน README.md)
 // ถ้าเป็น null แอปจะทำงานใน "โหมดทดลอง" เก็บข้อมูลในเครื่องนี้เท่านั้น
 const FIREBASE_CONFIG = {
@@ -153,14 +167,14 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(15)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
-const fmtDate = s => { try { return new Date(s + 'T00:00').toLocaleDateString('th-TH', {day: 'numeric', month: 'short', year: '2-digit'}); } catch (e) { return s; } };
+const fmtDate = s => { try { return new Date(s + 'T00:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}); } catch (e) { return s; } };
 const sum = a => a.reduce((x, y) => x + (y || 0), 0);
 const toPar = n => n === 0 ? 'E' : (n > 0 ? '+' + n : String(n));
 const H18 = [...Array(18).keys()];
 // หลุมที่เล่นในห้อง ตามลำดับการเล่น (ห้องเก่า/18 หลุม = 1–18)
 const holesOf = r => (r && Array.isArray(r.holes) && r.holes.length) ? r.holes : H18;
 const holesTxt = L => { const g = []; L.forEach(h => { const l = g[g.length - 1]; if (l && h === l[1] + 1) l[1] = h; else g.push([h, h]); }); return g.map(([a, b]) => a === b ? a + 1 : `${a + 1}–${b + 1}`).join(', '); };
-const holesLabel = r => { const L = holesOf(r); return L.length === 18 ? '18 หลุม' : `${L.length} หลุม (${holesTxt(L)})`; };
+const holesLabel = r => { const L = holesOf(r); return L.length === 18 ? '18 holes' : `${L.length} holes (${holesTxt(L)})`; };
 let toastT;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
 
@@ -349,12 +363,13 @@ function localBackend() {
     deleteRoom: async id => { delete d.rooms[id]; delete d.scores[id]; delete d.pins[id]; save(); },
     watchScores: (id, cb) => watch(() => d.scores[id] || {})(cb),
     setField: async (id, email, f, i, v) => { const p = ((d.scores[id] ||= {})[email] ||= {}); (p[f] ||= {})[i] = v; save(); },
+    setScores: async (id, email, sc) => { (d.scores[id] ||= {})[email] = JSON.parse(JSON.stringify(sc)); save(); },
   };
 }
 function demoSeed() {
   const d = {users: {}, courses: {[KHO_HONG.id]: KHO_HONG}, rooms: {}, pins: {}, scores: {}};
   let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-  const people = {'a@demo': 'เอก', 'b@demo': 'บอย', 'me@demo': 'คุณ (ทดลอง)'};
+  const people = {'a@demo': 'Ek', 'b@demo': 'Boy', 'me@demo': 'You (demo)'};
   const play = (skill, list) => {
     const o = {s: {}, p: {}, pen: {}, fw: {}, hz: {}};
     for (const i of list) {
@@ -391,7 +406,7 @@ async function firebaseBackend(cfg) {
   try { db = F.initializeFirestore(app, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()})}); }
   catch (e) { db = F.getFirestore(app); }
   const col = (...p) => F.collection(db, ...p), doc = (...p) => F.doc(db, ...p);
-  const onErr = e => { console.error(e); if (e.code !== 'permission-denied') toast('อ่านข้อมูลไม่ได้ (' + e.code + ')'); };
+  const onErr = e => { console.error(e); if (e.code !== 'permission-denied') toast("Couldn't load data (" + e.code + ')'); };
   const strip = o => { const {id, ...x} = o; return x; };
   let me = null, seeded = false;
   return {
@@ -454,6 +469,7 @@ async function firebaseBackend(cfg) {
     watchScores: (id, cb) => F.onSnapshot(col('rooms', id, 'scores'), s => { const o = {}; s.docs.forEach(x => o[x.id] = x.data()); cb(o); }, onErr),
     // เขียนทีละช่องแบบ merge (เฉพาะของตัวเอง ตาม rules)
     setField: (id, email, f, i, v) => F.setDoc(doc('rooms', id, 'scores', email), {[f]: {[i]: v}}, {merge: true}),
+    setScores: (id, email, sc) => F.setDoc(doc('rooms', id, 'scores', email), sc),
   };
 }
 
@@ -504,84 +520,140 @@ function resultsOf(room, scores) {
 
 // ===================== views =====================
 function shell(title, body, {back = null, tab = null, right = ''} = {}) {
-  const tabs = [['', '⛳', 'หน้าแรก'], ['history', '📋', 'ประวัติ'], ['stats', '📊', 'สถิติ'], ['settings', '⚙️', 'ตั้งค่า']];
-  return `<header>${back !== null ? `<button class="back" data-go="${back}" aria-label="กลับ">‹</button>` : ''}<h1>${esc(title)}</h1>${right}</header>
-  ${B.demo ? '<div class="demo">โหมดทดลอง: ข้อมูลอยู่ในเครื่องนี้เท่านั้น ห้องตัวอย่างของเพื่อนใช้ PIN 1234</div>' : ''}
+  const tabs = [['', '⛳', 'Home'], ['history', '📋', 'History'], ['stats', '📊', 'Stats'], ['settings', '⚙️', 'Settings']];
+  return `<header>${back !== null ? `<button class="back" data-go="${back}" aria-label="Back">‹</button>` : ''}<h1>${esc(title)}</h1>${right}</header>
+  ${B.demo ? '<div class="demo">Demo mode: data stays on this device · sample friend room PIN 1234</div>' : ''}
   <main>${body}</main>
   <nav class="tabs">${tabs.map(([h, i, t]) => `<a href="#/${h}" class="${tab === h ? 'on' : ''}"><b>${i}</b>${t}</a>`).join('')}</nav>`;
 }
 function vLogin() {
   const j = route()[0] === 'join';
   return `<div class="login"><div class="logo">⛳</div><h2>GolfWar</h2>
-  <p class="mut">${j ? 'เข้าสู่ระบบก่อน แล้วกรอก PIN เพื่อเข้าห้อง' : 'เข้าสู่ระบบด้วยบัญชี Google'}</p>
-  ${inApp ? `<div class="card" style="text-align:left;background:#fff4cf"><b>เปิดในเบราว์เซอร์ก่อน</b><div class="small">Google ไม่อนุญาตให้ล็อกอินในเบราว์เซอร์ของ LINE/Facebook · กดปุ่มด้านล่างเพื่อเปิดใน Chrome/Safari หรือกดเมนู ⋮ แล้วเลือก "เปิดในเบราว์เซอร์"</div>
-  <div style="height:8px"></div><a class="btn" href="${location.origin + location.pathname}?openExternalBrowser=1${location.hash}">เปิดในเบราว์เซอร์</a></div>` : ''}
-  ${S.authErr ? `<div class="card" style="text-align:left;background:#fdeceb"><b>ล็อกอินไม่สำเร็จ</b><div class="small">รหัส: ${esc(S.authErr)} · ลองกดอีกครั้ง ถ้ายังไม่ได้ ส่งภาพหน้าจอนี้ให้ผู้ดูแล</div></div>` : ''}
-  <button class="btn big" data-act="signin">เข้าสู่ระบบด้วย Google</button>
+  <p class="mut">${j ? 'Sign in first, then enter the PIN to join' : 'Sign in with your Google account'}</p>
+  ${inApp ? `<div class="card" style="text-align:left;background:#fff4cf"><b>Open in your browser first</b><div class="small">Google doesn't allow sign-in inside the LINE/Facebook browser · tap the button below to open in Chrome/Safari, or use the ⋮ menu → "Open in browser"</div>
+  <div style="height:8px"></div><a class="btn" href="${location.origin + location.pathname}?openExternalBrowser=1${location.hash}">Open in browser</a></div>` : ''}
+  ${S.authErr ? `<div class="card" style="text-align:left;background:#fdeceb"><b>Sign-in failed</b><div class="small">Code: ${esc(S.authErr)} · try again; if it still fails, send a screenshot of this to the admin</div></div>` : ''}
+  <button class="btn big" data-act="signin">Sign in with Google</button>
   <p class="mut" style="margin-top:30px">v${APP_VERSION}</p></div>`;
 }
 function vSetName() {
   const v = S.ui.nm ?? S.me.suggest ?? '';
-  return `<div class="login"><div class="logo">👋</div><h2>ตั้งชื่อเล่น</h2><p class="mut">ชื่อนี้จะแสดงในตารางอันดับให้เพื่อนเห็น</p>
-  <input class="i" id="nm" data-k="nm" value="${esc(v)}" placeholder="ชื่อเล่น" style="text-align:center;font-size:20px"><br><br>
-  <button class="btn big" data-act="setName">เริ่มใช้งาน</button></div>`;
+  return `<div class="login"><div class="logo">👋</div><h2>Choose a nickname</h2><p class="mut">Friends will see this name on the leaderboard</p>
+  <input class="i" id="nm" data-k="nm" value="${esc(v)}" placeholder="Nickname" style="text-align:center;font-size:20px"><br><br>
+  <button class="btn big" data-act="setName">Get started</button></div>`;
 }
 
 function roomItem(r) {
   const n = Object.keys(r.players || {}).length;
   const top = r.results && r.results.filter(x => x.rank === 1).map(x => x.name).join(', ');
-  const h9 = holesOf(r).length < 18 ? ' · ' + holesOf(r).length + ' หลุม' : '';
-  const sub = (r.status === 'live' ? `${n} คน · host ${esc(r.hostName)}` : `${n} คน${top ? ' · อันดับ 1 ' + esc(top) : ''}`) + h9;
+  const h9 = holesOf(r).length < 18 ? ' · ' + holesOf(r).length + ' holes' : '';
+  const sub = (r.status === 'live' ? `${n} player${n > 1 ? 's' : ''} · host ${esc(r.hostName)}` : `${n} player${n > 1 ? 's' : ''}${top && n > 1 ? ' · 1st ' + esc(top) : ''}`) + h9;
   return `<a href="#/r/${r.id}"><div class="grow"><b>${esc(r.course.name)}</b><div class="mut">${fmtDate(r.date)} · ${sub}</div></div>
-    ${r.status === 'live' ? '<span class="badge live">กำลังเล่น</span>' : ''}<span class="mut">›</span></a>`;
+    ${r.status === 'live' && !r.manual ? '<span class="badge live">Live</span>' : ''}${r.manual ? '<span class="badge" style="background:#eeede6;color:#6b756f">Added</span>' : ''}<span class="mut">›</span></a>`;
 }
 function vHome() {
-  const mine = S.rooms.filter(r => r.status === 'live' && inRoom(r));
+  const mine = S.rooms.filter(r => r.status === 'live' && inRoom(r) && !r.manual);
   const done = S.rooms.filter(r => r.status === 'done').slice(0, 5);
   return shell('GolfWar', `
-    <button class="btn big" data-go="#/new">+ สร้างห้อง</button><div style="height:12px"></div>
-    <div class="card"><h2>ห้องของฉันที่กำลังเล่น</h2>${mine.length ? `<div class="list">${mine.map(roomItem).join('')}</div>` :
-      '<div class="mut">ยังไม่มี · สร้างห้องเอง หรือเปิดลิงก์เชิญที่เพื่อนส่งมาใน LINE</div>'}
-      <div class="row" style="margin-top:10px"><input class="i grow" id="lnk" data-k="lnk" value="${esc(S.ui.lnk || '')}" placeholder="วางลิงก์ห้องที่นี่"><button class="btn sm" data-act="openLink">เข้าห้อง</button></div></div>
-    <div class="card"><h2>รอบล่าสุดของฉัน</h2>${done.length ? `<div class="list">${done.map(roomItem).join('')}</div>` : '<div class="empty">ยังไม่มีรอบที่จบแล้ว</div>'}</div>`,
+    <button class="btn big" data-go="#/new">+ Create room</button><div style="height:10px"></div>
+    <button class="btn big ghost" data-act="addStart">✎ Add scorecard</button><div style="height:12px"></div>
+    <div class="card"><h2>My live rooms</h2>${mine.length ? `<div class="list">${mine.map(roomItem).join('')}</div>` :
+      '<div class="mut">None yet · create a room, or open an invite link a friend sent you</div>'}
+      <div class="row" style="margin-top:10px"><input class="i grow" id="lnk" data-k="lnk" value="${esc(S.ui.lnk || '')}" placeholder="Paste room link here"><button class="btn sm" data-act="openLink">Join</button></div></div>
+    <div class="card"><h2>My recent rounds</h2>${done.length ? `<div class="list">${done.map(roomItem).join('')}</div>` : '<div class="empty">No finished rounds yet</div>'}</div>`,
     {tab: '', right: `<span class="chip">${esc(S.me.name)}</span>`});
 }
 
+// ===================== Add scorecard (กรอกย้อนหลังแบบตาราง) =====================
+function vAdd(editId) {
+  S.ui.form = 'ad';
+  if (editId && (!S.ui.ad || S.ui.ad.edit !== editId)) { setTimeout(() => go('#/r/' + editId), 0); return ''; }
+  if (!S.courses.length) return shell('Add scorecard', `<div class="card empty">No courses yet<br><br><a class="btn" href="#/course/new">+ Add course</a></div>`, {back: '#/'});
+  const f = S.ui.ad ||= {course: S.courses[0].id, date: today(), n: 18, pick: [], picking: false, step: 1, details: false, g: {s: {}, p: {}, pen: {}, fw: {}, hz: {}}};
+  if (!f.edit && !S.courses.find(c => c.id === f.course)) f.course = S.courses[0].id;
+  const r0 = f.edit ? roomById(f.edit) : null;
+  const c = r0 ? r0.course : S.courses.find(x => x.id === f.course);
+  if (f.step === 1) {
+    return shell('Add scorecard', `<div class="mut small" style="margin:0 2px 10px">For a round you played without the app. It's private to you and counts in your stats.</div><div class="card">
+      <label class="f">Course</label><select class="i" id="adCourse" data-k="ad.course">${S.courses.map(x => `<option value="${x.id}" ${x.id === f.course ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+      <div class="mut small" style="margin-top:4px">Par ${sum(c.par)} (OUT ${sum(c.par.slice(0, 9))} / IN ${sum(c.par.slice(9))})</div>
+      <label class="f">Date played</label><input class="i" type="date" id="adDate" data-k="ad.date" max="${today()}" value="${f.date}">
+      <label class="f">Holes</label><div class="seg" style="margin-bottom:0">${[18, 9].map(k => `<button class="${f.n === k ? 'on' : ''}" data-nfn="${k}">${k} holes</button>`).join('')}</div>
+      ${f.n === 9 ? `<div class="row" style="margin-top:8px"><div class="grow small">${f.pick.length ? `Played: <b>${holesTxt(f.pick)}</b>` : '<span class="mut">No holes selected</span>'} <span class="mut">(${f.pick.length}/9)</span></div>
+        <button class="btn sm ${f.picking ? '' : 'ghost'}" data-act="togglePick">${f.picking ? 'Done' : 'Select holes'}</button></div>
+        ${f.picking ? `<div class="pick">${H18.map(h => { const k = f.pick.indexOf(h); return `<button class="${k >= 0 ? 'on' : ''}" data-pick="${h}" ${k < 0 && f.pick.length >= 9 ? 'disabled' : ''}><b>${h + 1}</b><small>${k >= 0 ? '#' + (k + 1) : 'Par ' + c.par[h]}</small></button>`; }).join('')}</div>
+        <div class="mut small" style="margin-top:6px">Tap holes in playing order · tap again to remove · up to 9 holes</div>` : ''}` : ''}</div>
+      <button class="btn big" data-act="addNext">Next ›</button>`, {back: '#/'});
+  }
+  const L = r0 ? holesOf(r0) : (f.n === 9 ? f.pick : H18), g = f.g, par = c.par, D = f.details;
+  const fwS = v => v === 'L' ? '←' : v === 'H' ? '●' : v === 'R' ? '→' : '–';
+  const rowsH = L.map(h => {
+    const s0 = g.s[h], p0 = g.p[h], on = s0 != null && p0 != null ? s0 - p0 : '';
+    return `<tr><td><b>${h + 1}</b></td><td class="mut">${par[h]}</td>
+      <td><input class="gin" id="g_s_${h}" data-g="s:${h}" inputmode="numeric" value="${s0 ?? ''}"></td>
+      <td><input class="gin" id="g_p_${h}" data-g="p:${h}" inputmode="numeric" value="${p0 ?? ''}"></td>
+      <td class="mut" id="on_${h}">${on}</td>
+      ${D ? `<td><button class="gfw ${g.fw[h] === 'H' ? 'hit' : ''}" data-gfw="${h}">${fwS(g.fw[h])}</button></td>
+      <td><input class="gin sm" id="g_pen_${h}" data-g="pen:${h}" inputmode="numeric" value="${g.pen[h] || ''}"></td>
+      <td><div class="ghz">${'SWO'.split('').map(k => `<button class="${(g.hz[h] || '').includes(k) ? 'on ' + k : ''}" data-ghz="${h}:${k}" aria-label="${HZ[k].name}">${k === 'O' ? 'OB' : k === 'S' ? sandSvg((g.hz[h] || '').includes(k) ? '#854F0B' : '#999', 18) : waterSvg((g.hz[h] || '').includes(k) ? '#185FA5' : '#999', 18)}</button>`).join('')}</div></td>` : ''}</tr>`;
+  }).join('');
+  return shell(f.edit ? 'Edit scorecard' : 'Add scorecard', `<div class="card"><div class="row"><div class="grow"><b>${esc(c.name)}</b><div class="mut small">${fmtDate(f.date)} · ${L.length === 18 ? '18 holes' : L.length + ' holes (' + holesTxt(L) + ')'}</div></div>
+    ${f.edit ? '' : '<button class="btn sm ghost" data-act="addBack">‹ Change</button>'}</div></div>
+    <div class="card" style="padding:10px 8px"><div class="tw"><table class="grid"><tr><th>Hole</th><th>Par</th><th>Score</th><th>Putt</th><th>On</th>${D ? '<th>FW</th><th>Pen</th><th>Hazard</th>' : ''}</tr>${rowsH}
+      <tr class="tot"><td colspan="2"><b>Total</b></td><td id="tot_s"></td><td id="tot_p"></td><td></td>${D ? '<td colspan="3"></td>' : ''}</tr></table></div>
+    <button class="btn sm ghost" style="margin-top:10px" data-act="addDetails">${D ? 'Hide details' : '+ Fairway, penalty, hazard'}</button></div>
+    <button class="btn big" data-act="addSave">Save scorecard</button>
+    <p class="mut small" style="text-align:center">Score includes penalties · On = Score − Putt · blank holes are left out</p>`, {back: f.edit ? '#/r/' + f.edit : '#/'});
+}
+function gridRefresh() {
+  const f = S.ui.ad; if (!f) return; const g = f.g;
+  const r0 = f.edit ? roomById(f.edit) : null, L = r0 ? holesOf(r0) : (f.n === 9 ? f.pick : H18);
+  let ts = 0, tp = 0, ns = 0, np = 0;
+  L.forEach(h => {
+    const s0 = g.s[h], p0 = g.p[h], el = document.getElementById('on_' + h);
+    if (el) el.textContent = s0 != null && p0 != null ? s0 - p0 : '';
+    if (s0 != null) { ts += s0; ns++; } if (p0 != null) { tp += p0; np++; }
+  });
+  const a = document.getElementById('tot_s'), b = document.getElementById('tot_p');
+  if (a) a.innerHTML = ns ? `<b>${ts}</b>` : ''; if (b) b.innerHTML = np ? `<b>${tp}</b>` : '';
+}
+
 function vNew() {
-  if (!S.courses.length) return shell('สร้างห้อง', `<div class="card empty">ยังไม่มีสนาม<br><br><a class="btn" href="#/course/new">+ เพิ่มสนาม</a></div>`, {back: '#/'});
+  S.ui.form = 'nf';
+  if (!S.courses.length) return shell('Create room', `<div class="card empty">No courses yet<br><br><a class="btn" href="#/course/new">+ Add course</a></div>`, {back: '#/'});
   const f = S.ui.nf ||= {course: S.courses[0].id, date: today(), pin: '', n: 18, pick: [], picking: false};
   if (!S.courses.find(c => c.id === f.course)) f.course = S.courses[0].id;
   const c = S.courses.find(x => x.id === f.course);
-  return shell('สร้างห้อง', `<div class="card">
-    <label class="f">สนาม</label><select class="i" id="nfCourse" data-k="nf.course">${S.courses.map(x => `<option value="${x.id}" ${x.id === f.course ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-    <div class="mut small" style="margin-top:4px">Par ${sum(c.par)} (OUT ${sum(c.par.slice(0, 9))} / IN ${sum(c.par.slice(9))}) · <a href="#/course/new">+ เพิ่มสนาม</a></div>
-    <label class="f">วันที่</label><input class="i" type="date" id="nfDate" data-k="nf.date" value="${f.date}">
-    <label class="f">จำนวนหลุม</label><div class="seg" style="margin-bottom:0">${[18, 9].map(k => `<button class="${f.n === k ? 'on' : ''}" data-nfn="${k}">${k} หลุม</button>`).join('')}</div>
-    ${f.n === 9 ? `<div class="row" style="margin-top:8px"><div class="grow small">${f.pick.length ? `เล่น: <b>${holesTxt(f.pick)}</b>` : '<span class="mut">ยังไม่ได้เลือกหลุม</span>'} <span class="mut">(${f.pick.length}/9)</span></div>
-      <button class="btn sm ${f.picking ? '' : 'ghost'}" data-act="togglePick">${f.picking ? 'เสร็จ' : 'เลือกหลุม'}</button></div>
-      ${f.picking ? `<div class="pick">${H18.map(h => { const k = f.pick.indexOf(h); return `<button class="${k >= 0 ? 'on' : ''}" data-pick="${h}" ${k < 0 && f.pick.length >= 9 ? 'disabled' : ''}><b>${h + 1}</b><small>${k >= 0 ? 'ลำดับ ' + (k + 1) : 'Par ' + c.par[h]}</small></button>`; }).join('')}</div>
-      <div class="mut small" style="margin-top:6px">แตะหลุมตามลำดับที่จะเล่น · แตะซ้ำ = ยกเลิก · เลือกได้ 9 หลุม</div>` : ''}` : ''}
-    <label class="f">ตั้ง PIN 4 หลัก (บอกเพื่อนในก๊วน)</label><input class="i pin" id="nfPin" data-k="nf.pin" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(f.pin)}" placeholder="••••"></div>
-    <button class="btn big" data-act="createRoom">สร้างห้อง</button>
-    <p class="mut small" style="text-align:center">สร้างแล้วจะได้ลิงก์เชิญไปส่งใน LINE · เล่นคนเดียวก็ได้ ไม่ต้องเชิญใคร</p>`, {back: '#/'});
+  return shell('Create room', `<div class="card">
+    <label class="f">Course</label><select class="i" id="nfCourse" data-k="nf.course">${S.courses.map(x => `<option value="${x.id}" ${x.id === f.course ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+    <div class="mut small" style="margin-top:4px">Par ${sum(c.par)} (OUT ${sum(c.par.slice(0, 9))} / IN ${sum(c.par.slice(9))}) · <a href="#/course/new">+ Add course</a></div>
+    <label class="f">Date</label><input class="i" type="date" id="nfDate" data-k="nf.date" value="${f.date}">
+    <label class="f">Holes</label><div class="seg" style="margin-bottom:0">${[18, 9].map(k => `<button class="${f.n === k ? 'on' : ''}" data-nfn="${k}">${k} holes</button>`).join('')}</div>
+    ${f.n === 9 ? `<div class="row" style="margin-top:8px"><div class="grow small">${f.pick.length ? `Playing: <b>${holesTxt(f.pick)}</b>` : '<span class="mut">No holes selected</span>'} <span class="mut">(${f.pick.length}/9)</span></div>
+      <button class="btn sm ${f.picking ? '' : 'ghost'}" data-act="togglePick">${f.picking ? 'Done' : 'Select holes'}</button></div>
+      ${f.picking ? `<div class="pick">${H18.map(h => { const k = f.pick.indexOf(h); return `<button class="${k >= 0 ? 'on' : ''}" data-pick="${h}" ${k < 0 && f.pick.length >= 9 ? 'disabled' : ''}><b>${h + 1}</b><small>${k >= 0 ? '#' + (k + 1) : 'Par ' + c.par[h]}</small></button>`; }).join('')}</div>
+      <div class="mut small" style="margin-top:6px">Tap holes in playing order · tap again to remove · up to 9 holes</div>` : ''}` : ''}
+    <label class="f">Set a 4-digit PIN (share it with your group)</label><input class="i pin" id="nfPin" data-k="nf.pin" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(f.pin)}" placeholder="••••"></div>
+    <button class="btn big" data-act="createRoom">Create room</button>
+    <p class="mut small" style="text-align:center">You'll get an invite link to send on LINE · playing solo is fine too</p>`, {back: '#/'});
 }
 
 function vJoin(id) {
   ensureRoom(id);
   const r = roomById(id);
-  if (!r) return shell('เข้าห้อง', `<div class="empty">${S.extra[id] && S.extra[id].loaded ? 'ไม่พบห้องนี้ · ลิงก์อาจผิด ห้องถูกลบ หรือจบรอบไปแล้ว' : 'กำลังโหลด…'}</div>`, {back: '#/'});
+  if (!r) return shell('Join room', `<div class="empty">${S.extra[id] && S.extra[id].loaded ? 'Room not found · the link may be wrong, or the room was deleted or finished' : 'Loading…'}</div>`, {back: '#/'});
   if (inRoom(r) || r.status !== 'live') { setTimeout(() => go('#/r/' + id), 0); return ''; }
   const names = Object.values(r.players).map(p => esc(p.name)).join(', ');
-  return shell('เข้าห้อง', `<div class="card"><h2>${esc(r.course.name)}</h2><div class="mut">${fmtDate(r.date)} · ${holesLabel(r)} · host ${esc(r.hostName)}</div>
-    <div class="mut small" style="margin-top:6px">ในห้องตอนนี้: ${names}</div>
-    <label class="f">กรอก PIN 4 หลัก</label><input class="i pin" id="jPin" data-k="join.pin" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(S.ui.join.pin || '')}" placeholder="••••"></div>
-    <button class="btn big" data-act="join" data-id="${id}">เข้าร่วมห้อง</button>`, {back: '#/'});
+  return shell('Join room', `<div class="card"><h2>${esc(r.course.name)}</h2><div class="mut">${fmtDate(r.date)} · ${holesLabel(r)} · host ${esc(r.hostName)}</div>
+    <div class="mut small" style="margin-top:6px">In the room: ${names}</div>
+    <label class="f">Enter the 4-digit PIN</label><input class="i pin" id="jPin" data-k="join.pin" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(S.ui.join.pin || '')}" placeholder="••••"></div>
+    <button class="btn big" data-act="join" data-id="${id}">Join room</button>`, {back: '#/'});
 }
 
 function vRoom(id, sub, who) {
   ensureRoom(id);
   const r = roomById(id);
-  if (!r) return shell('ห้อง', `<div class="empty">${S.extra[id] && S.extra[id].loaded ? 'ไม่พบห้องนี้ หรือคุณไม่ได้อยู่ในห้องนี้' : 'กำลังโหลด…'}</div>`, {back: '#/'});
+  if (!r) return shell('Room', `<div class="empty">${S.extra[id] && S.extra[id].loaded ? "Room not found, or you're not in this room" : 'Loading…'}</div>`, {back: '#/'});
   if (r.status === 'live' && !inRoom(r)) { setTimeout(() => go('#/join/' + id), 0); return ''; }
   ensureScores(id);
   const mine = inRoom(r), canEnter = mine && r.status === 'live';
@@ -592,33 +664,41 @@ function vRoom(id, sub, who) {
   // ดูสกอร์การ์ดของคนอื่น: #/r/<id>/p/<email>
   if (sub === 'p') {
     const x = rows.find(y => y.email === who);
-    return shell(x ? x.name : 'สกอร์การ์ด', x ? `<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(x.name)}</h2><div class="mut">${esc(r.course.name)} · ${fmtDate(r.date)}</div></div>
+    return shell(x ? x.name : 'Scorecard', x ? `<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(x.name)}</h2><div class="mut">${esc(r.course.name)} · ${fmtDate(r.date)}</div></div>
       <div style="text-align:right"><b style="font-size:24px">${x.thru ? x.gross : '–'}</b><div class="mut">${x.thru ? toPar(x.toPar) + ' · ' + (x.thru === x.n ? 'Thru ' + x.n : 'Thru ' + x.thru + '/' + x.n) : ''}</div></div></div></div>
       <div class="card">${scorecard(x, par, holesOf(r))}</div>
-      <button class="btn big ghost" data-act="saveImg" data-e="${esc(x.email)}">⬇ Save image</button>` : '<div class="empty">ไม่พบผู้เล่น</div>', {back: '#/r/' + id});
+      <button class="btn big ghost" data-act="saveImg" data-e="${esc(x.email)}">⬇ Save image</button>` : '<div class="empty">Player not found</div>', {back: '#/r/' + id});
+  }
+  if (r.manual) {
+    const x = rows.find(y => y.email === r.host);
+    return shell(r.course.name, `<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(x ? x.name : r.hostName)}</h2><div class="mut">${fmtDate(r.date)} · ${holesLabel(r)} · <span class="badge" style="background:#eeede6;color:#6b756f">Added</span></div></div>
+      <div style="text-align:right"><b style="font-size:24px">${x && x.thru ? x.gross : '–'}</b><div class="mut">${x && x.thru ? toPar(x.toPar) + ' · Thru ' + (x.thru === x.n ? x.n : x.thru + '/' + x.n) : ''}</div></div></div></div>
+      <div class="card">${scorecard(x, par, holesOf(r))}</div>
+      ${x ? `<button class="btn big ghost" style="margin-bottom:12px" data-act="saveImg" data-e="${esc(x.email)}">⬇ Save image</button>` : ''}
+      ${isHost(r) ? `<div class="card row wrap"><button class="btn ghost" data-act="addEdit">✎ Edit scorecard</button><button class="btn danger" data-act="delRoom">Delete</button></div>` : ''}`, {back: '#/'});
   }
   const tabs = [canEnter && ['enter', 'Score'], ['board', 'Leaderboard'], mine && ['card', 'My card']].filter(Boolean);
   let body = `<div class="seg">${tabs.map(([k, t]) => `<button class="${u.tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>`;
   if (u.tab === 'enter') body += vEnter(r, u);
   else if (u.tab === 'board') {
-    body += `<div class="card"><h2>สโตรกเพลย์</h2><div class="tw"><table><tr><th></th><th class="l">ผู้เล่น</th><th>หลุม</th><th>สกอร์</th><th>+/−</th><th>พัตต์</th></tr>
+    body += `<div class="card"><h2>Stroke play</h2><div class="tw"><table><tr><th></th><th class="l">Player</th><th>Thru</th><th>Score</th><th>+/−</th><th>Putts</th></tr>
       ${rows.map(x => `<tr class="${x.rank === 1 ? 'lead' : ''} ${x.email === S.me.email ? 'me' : ''}"><td class="rk">${x.rank ?? '–'}</td>
       <td class="l"><a class="nm" href="#/r/${id}/p/${encodeURIComponent(x.email)}">${esc(x.name)} ›</a></td>
       <td>${x.thru === x.n ? 'F' : x.thru}</td><td class="bold">${x.thru ? x.gross : '–'}</td>
       <td class="${x.toPar < 0 ? 'neg' : ''}">${x.thru ? toPar(x.toPar) : '–'}</td><td>${x.thru ? x.putts || '–' : '–'}</td></tr>`).join('')}</table></div>
-      <div class="mut small" style="margin-top:8px">+/− เทียบพาร์ของหลุมที่ตีแล้ว · คะแนนเท่ากันได้อันดับร่วม · แตะชื่อเพื่อดูสกอร์การ์ด${r.status === 'live' ? ' · อัปเดตอัตโนมัติ' : ''}</div></div>`;
+      <div class="mut small" style="margin-top:8px">+/− vs par of holes played · ties share a rank · tap a name to see the scorecard${r.status === 'live' ? ' · updates live' : ''}</div></div>`;
   } else {
     const x = rows.find(y => y.email === S.me.email);
     body += `<div class="card">${scorecard(x, par, holesOf(r))}</div>
       <button class="btn big ghost" style="margin-bottom:12px" data-act="saveImg" data-e="${esc(S.me.email)}">⬇ Save image</button>`;
   }
   body += vRoomManage(r);
-  return shell(r.course.name, body, {back: '#/', right: r.status === 'live' ? '<span class="chip">● สด</span>' : `<span class="chip">${fmtDate(r.date)}</span>`});
+  return shell(r.course.name, body, {back: '#/', right: r.status === 'live' ? '<span class="chip">● Live</span>' : `<span class="chip">${fmtDate(r.date)}</span>`});
 }
 
 function stepper(f, v, {big = false, empty = '–', cls = ''} = {}) {
-  return `<div class="stp ${big ? 'big' : ''}"><button data-f="${f}" data-d="-1" aria-label="ลด">−</button>
-  <div class="v ${v == null ? 'e' : cls}" data-f="${f}" data-d="0">${v ?? empty}</div><button data-f="${f}" data-d="1" aria-label="เพิ่ม">+</button></div>`;
+  return `<div class="stp ${big ? 'big' : ''}"><button data-f="${f}" data-d="-1" aria-label="Decrease">−</button>
+  <div class="v ${v == null ? 'e' : cls}" data-f="${f}" data-d="0">${v ?? empty}</div><button data-f="${f}" data-d="1" aria-label="Increase">+</button></div>`;
 }
 function vEnter(r, u) {
   const L = holesOf(r);
@@ -641,7 +721,7 @@ function vEnter(r, u) {
 }
 
 function scorecard(x, par, L = H18) {
-  if (!x) return '<div class="empty">ไม่มีข้อมูล</div>';
+  if (!x) return '<div class="empty">No data</div>';
   const fwS = v => v === 'L' ? '←' : v === 'H' ? '<b style="color:var(--g)">●</b>' : v === 'R' ? '→' : '';
   const half = (hs, lbl) => {
     const t = f => sum(hs.map(h => x[f][h]));
@@ -670,22 +750,22 @@ function scorecard(x, par, L = H18) {
 function vRoomManage(r) {
   const host = isHost(r), live = r.status === 'live';
   let h = `<div class="card"><div class="mut">${fmtDate(r.date)} · ${holesLabel(r)} · host ${esc(r.hostName)}</div><div style="height:10px"></div><div class="row wrap">`;
-  if (live && inRoom(r)) h += '<button class="btn ghost" data-act="invite">🔗 ส่งลิงก์เชิญ</button>';
-  if (host) h += live ? '<button class="btn" data-act="finish">จบรอบ</button>' : '<button class="btn ghost" data-act="reopen">เปิดแก้คะแนน</button>';
+  if (live && inRoom(r)) h += '<button class="btn ghost" data-act="invite">🔗 Invite link</button>';
+  if (host) h += live ? '<button class="btn" data-act="finish">Finish round</button>' : '<button class="btn ghost" data-act="reopen">Reopen scoring</button>';
   h += '</div>';
   if (host) {
     const pin = S.ui.pin && S.ui.pin.id === r.id ? S.ui.pin.v : null;
-    h += `<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px"><h3>จัดการห้อง (host)</h3>
-      <div class="row"><div class="grow">PIN: <b>${pin ? esc(pin) : '••••'}</b></div><button class="btn sm ghost" data-act="showPin">${pin ? 'ซ่อน' : 'ดู PIN'}</button><button class="btn sm ghost" data-act="changePin">เปลี่ยน PIN</button></div>
-      <div class="list" style="margin-top:6px">${Object.entries(r.players).map(([e, p]) => `<div class="li"><span class="grow">${esc(p.name)}${e === r.host ? ' <span class="badge">host</span>' : ''}</span>${e !== r.host ? `<button class="btn sm danger" data-act="kick" data-e="${esc(e)}">เอาออก</button>` : ''}</div>`).join('')}</div>
-      <button class="btn sm danger" style="margin-top:8px" data-act="delRoom">ลบห้องนี้</button></div>`;
+    h += `<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px"><h3>Room settings (host)</h3>
+      <div class="row"><div class="grow">PIN: <b>${pin ? esc(pin) : '••••'}</b></div><button class="btn sm ghost" data-act="showPin">${pin ? 'Hide' : 'Show PIN'}</button><button class="btn sm ghost" data-act="changePin">Change PIN</button></div>
+      <div class="list" style="margin-top:6px">${Object.entries(r.players).map(([e, p]) => `<div class="li"><span class="grow">${esc(p.name)}${e === r.host ? ' <span class="badge">host</span>' : ''}</span>${e !== r.host ? `<button class="btn sm danger" data-act="kick" data-e="${esc(e)}">Remove</button>` : ''}</div>`).join('')}</div>
+      <button class="btn sm danger" style="margin-top:8px" data-act="delRoom">Delete room</button></div>`;
   }
   return h + '</div>';
 }
 
 function vHistory() {
   const done = S.rooms.filter(r => r.status === 'done');
-  return shell('ประวัติการแข่งขัน', `<div class="mut small" style="margin:0 2px 10px">แสดงเฉพาะรอบที่คุณเล่น</div><div class="card">${done.length ? `<div class="list">${done.map(roomItem).join('')}</div>` : '<div class="empty">ยังไม่มีรอบที่จบแล้ว</div>'}</div>`, {tab: 'history'});
+  return shell('History', `<div class="mut small" style="margin:0 2px 10px">Only rounds you played</div><div class="card">${done.length ? `<div class="list">${done.map(roomItem).join('')}</div>` : '<div class="empty">No finished rounds yet</div>'}</div>`, {tab: 'history'});
 }
 
 function vStats() {
@@ -696,10 +776,10 @@ function vStats() {
   const years = [...new Set(done.map(r => r.date.slice(0, 4)))].sort().reverse();
   const y = S.ui.year && (S.ui.year === 'all' || years.includes(S.ui.year)) ? S.ui.year : 'all';
   const mine = done.filter(r => y === 'all' || r.date.startsWith(y)).map(r => ({r, x: r.results.find(z => z.email === sel)})).filter(o => o.x && o.x.thru);
-  const pick = `<select class="i" id="who" data-k="who">${Object.entries({[S.me.email]: S.me.name + ' (ฉัน)', ...people}).filter(([e], k, a) => a.findIndex(z => z[0] === e) === k)
-    .map(([e, n]) => `<option value="${esc(e)}" ${e === sel ? 'selected' : ''}>${esc(e === S.me.email ? S.me.name + ' (ฉัน)' : n)}</option>`).join('')}</select>`;
-  const yrs = `<div class="seg" style="margin-top:10px">${['all', ...years].map(k => `<button class="${k === y ? 'on' : ''}" data-year="${k}">${k === 'all' ? 'ทั้งหมด' : (+k + 543)}</button>`).join('')}</div>`;
-  if (!mine.length) return shell('สถิติ', `<div class="card">${pick}${yrs}<div class="empty">ยังไม่มีรอบที่จบแล้วสำหรับคนนี้</div></div>`, {tab: 'stats'});
+  const pick = `<select class="i" id="who" data-k="who">${Object.entries({[S.me.email]: S.me.name + ' (me)', ...people}).filter(([e], k, a) => a.findIndex(z => z[0] === e) === k)
+    .map(([e, n]) => `<option value="${esc(e)}" ${e === sel ? 'selected' : ''}>${esc(e === S.me.email ? S.me.name + ' (me)' : n)}</option>`).join('')}</select>`;
+  const yrs = `<div class="seg" style="margin-top:10px">${['all', ...years].map(k => `<button class="${k === y ? 'on' : ''}" data-year="${k}">${k === 'all' ? 'All' : k}</button>`).join('')}</div>`;
+  if (!mine.length) return shell('Stats', `<div class="card">${pick}${yrs}<div class="empty">No finished rounds for this player yet</div></div>`, {tab: 'stats'});
   // รวมข้อมูลรายหลุม
   let holes = 0, putH = 0, putN = 0, girY = 0, girN = 0, fw = {L: 0, H: 0, R: 0}, pen = 0, hz = {S: 0, W: 0, O: 0};
   const dist = {e: 0, b: 0, p: 0, bo: 0, d: 0}, byPar = {3: [], 4: [], 5: []};
@@ -727,71 +807,71 @@ function vStats() {
   if (pr.length > 1) {
     const vs = pr.map(o => o.v), a = sum(vs) / vs.length, mn = Math.min(...vs, a) - .15, mx = Math.max(...vs, a) + .15, W = 320, Hh = 120, L0 = 16, B = 22;
     const X = k => L0 + k / (vs.length - 1) * (W - L0 * 2), Y = v => 14 + (mx - v) / (mx - mn) * (Hh - 14 - B);
-    pchart = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="พัตต์ต่อหลุม ${pr.length} รอบหลังสุด">
-      <line x1="${L0}" x2="${W - L0}" y1="${Y(a)}" y2="${Y(a)}" stroke="#9aa39d" stroke-dasharray="4 4"/><text x="${L0 + 4}" y="${Y(a) + 13}" font-size="10" text-anchor="start" fill="#6b756f">เฉลี่ย ${a.toFixed(2)}</text>
+    pchart = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Putts per hole, last ${pr.length} rounds">
+      <line x1="${L0}" x2="${W - L0}" y1="${Y(a)}" y2="${Y(a)}" stroke="#9aa39d" stroke-dasharray="4 4"/><text x="${L0 + 4}" y="${Y(a) + 13}" font-size="10" text-anchor="start" fill="#6b756f">avg ${a.toFixed(2)}</text>
       <polyline fill="none" stroke="#185FA5" stroke-width="2.5" points="${vs.map((v, k) => X(k) + ',' + Y(v)).join(' ')}"/>
       ${pr.map((o, k) => `<circle cx="${X(k)}" cy="${Y(o.v)}" r="4" fill="${o.n9 ? '#fff' : '#185FA5'}" stroke="#185FA5" stroke-width="2"/><text x="${X(k)}" y="${Y(o.v) - 8}" font-size="10" text-anchor="middle" fill="#1c2420">${o.v.toFixed(2)}</text>
         <text x="${X(k)}" y="${Hh - 6}" font-size="9" text-anchor="middle" fill="#6b756f">${fmtDate(o.d).replace(/ \d+$/, '')}</text>`).join('')}</svg>
-      <div class="mut small">● 18 หลุม · ○ 9 หลุม · ยิ่งต่ำยิ่งดี</div>`;
+      <div class="mut small">● 18 holes · ○ 9 holes · lower is better</div>`;
   }
   const trend = full.slice(0, 12).reverse();
   let spark = '';
   if (trend.length > 1) {
     const vs = trend.map(o => o.x.gross), mn = Math.min(...vs) - 2, mx = Math.max(...vs) + 2, W = 300, Hh = 70;
     const pts = vs.map((v, k) => [k / (vs.length - 1) * (W - 20) + 10, Hh - 10 - (v - mn) / (mx - mn) * (Hh - 20)]);
-    spark = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" height="${Hh}" role="img" aria-label="แนวโน้มสกอร์"><polyline fill="none" stroke="#2e7d4f" stroke-width="2.5" points="${pts.map(p => p.join(',')).join(' ')}"/>
+    spark = `<svg viewBox="0 0 ${W} ${Hh}" width="100%" height="${Hh}" role="img" aria-label="Score trend"><polyline fill="none" stroke="#2e7d4f" stroke-width="2.5" points="${pts.map(p => p.join(',')).join(' ')}"/>
       ${pts.map((p, k) => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#1f5e3b"/><text x="${p[0]}" y="${p[1] - 7}" font-size="10" text-anchor="middle" fill="#6b756f">${vs[k]}</text>`).join('')}</svg>`;
   }
-  const dc = [['e', 'อีเกิล-', '#b8860b'], ['b', 'เบอร์ดี้', '#185FA5'], ['p', 'พาร์', '#2e7d4f'], ['bo', 'โบกี้', '#e8a19a'], ['d', 'ดับเบิล+', '#c0392b']];
-  return shell('สถิติ', `<div class="card">${pick}${yrs}
-    <div class="kpis"><div class="kpi"><b>${mine.length}</b><span>รอบ</span></div><div class="kpi"><b>${avg(scores)}</b><span>สกอร์เฉลี่ย (18 หลุม)</span></div><div class="kpi"><b>${scores.length ? Math.min(...scores) : '–'}</b><span>ดีที่สุด (18 หลุม)</span></div>
-    <div class="kpi"><b>${putN ? (putH / putN).toFixed(2) : '–'}</b><span>พัตต์ / หลุม (ทุกรอบ)</span></div><div class="kpi"><b>${put10}</b><span>พัตต์ / หลุม (10 รอบหลังสุด)</span></div><div class="kpi"><b>${pct(girY, girN)}</b><span>GIR</span></div></div></div>
-    ${pchart ? `<div class="card"><h3>พัตต์ต่อหลุม (${pr.length} รอบหลังสุด)</h3>${pchart}</div>` : ''}
-    ${spark ? `<div class="card"><h3>แนวโน้มสกอร์ (ล่าสุด ${trend.length} รอบ)</h3>${spark}</div>` : ''}
-    <div class="card"><h3>การกระจายสกอร์ (${holes} หลุม)</h3><div class="bar">${dc.map(([k, , c]) => `<i style="width:${holes ? dist[k] / holes * 100 : 0}%;background:${c}"></i>`).join('')}</div>
+  const dc = [['e', 'Eagle-', '#b8860b'], ['b', 'Birdie', '#185FA5'], ['p', 'Par', '#2e7d4f'], ['bo', 'Bogey', '#e8a19a'], ['d', 'Double+', '#c0392b']];
+  return shell('Stats', `<div class="card">${pick}${yrs}
+    <div class="kpis"><div class="kpi"><b>${mine.length}</b><span>Rounds</span></div><div class="kpi"><b>${avg(scores)}</b><span>Avg score (18 holes)</span></div><div class="kpi"><b>${scores.length ? Math.min(...scores) : '–'}</b><span>Best (18 holes)</span></div>
+    <div class="kpi"><b>${putN ? (putH / putN).toFixed(2) : '–'}</b><span>Putts / hole (all rounds)</span></div><div class="kpi"><b>${put10}</b><span>Putts / hole (last 10 rounds)</span></div><div class="kpi"><b>${pct(girY, girN)}</b><span>GIR</span></div></div></div>
+    ${pchart ? `<div class="card"><h3>Putts per hole (last ${pr.length} rounds)</h3>${pchart}</div>` : ''}
+    ${spark ? `<div class="card"><h3>Score trend (last ${trend.length} rounds)</h3>${spark}</div>` : ''}
+    <div class="card"><h3>Score distribution (${holes} holes)</h3><div class="bar">${dc.map(([k, , c]) => `<i style="width:${holes ? dist[k] / holes * 100 : 0}%;background:${c}"></i>`).join('')}</div>
     <div class="row wrap small" style="margin-top:8px;gap:12px">${dc.map(([k, t, c]) => `<span><span style="color:${c}">■</span> ${t} ${pct(dist[k], holes)}</span>`).join('')}</div></div>
     <div class="card"><div class="tw"><table>
-    <tr><td class="l">รอบ 9 หลุม: เฉลี่ย / ดีสุด</td><td>${avg(scores9)} / ${scores9.length ? Math.min(...scores9) : '–'}</td></tr>
-    <tr><td class="l">เฉลี่ยหลุม Par 3 / 4 / 5</td><td>${[3, 4, 5].map(k => avg(byPar[k])).join(' / ')}</td></tr>
-    <tr><td class="l">Fairway ตรง</td><td>${pct(fw.H, fwN)}</td></tr>
-    <tr><td class="l">Fairway ซ้าย / ตรง / ขวา</td><td>${pct(fw.L, fwN)} / ${pct(fw.H, fwN)} / ${pct(fw.R, fwN)}</td></tr>
-    <tr><td class="l">โทษเฉลี่ย / รอบ</td><td>${per18(pen)}</td></tr>
-    <tr><td class="l">ทราย / น้ำ / OB ต่อรอบ</td><td>${per18(hz.S)} / ${per18(hz.W)} / ${per18(hz.O)}</td></tr></table></div></div>
-    <div class="card"><h3>รอบที่เล่น</h3><div class="list">${mine.map(({r, x}) => `<a href="#/r/${r.id}/p/${encodeURIComponent(sel)}"><div class="grow"><b>${esc(r.course.name)}</b><div class="mut">${fmtDate(r.date)}${holesOf(r).length < 18 ? ' · ' + holesLabel(r) : ''}${x.thru < holesOf(r).length ? ' · ตีไป ' + x.thru + ' หลุม' : ''}</div></div><b>${x.gross}</b><span class="mut">${toPar(x.toPar)}</span></a>`).join('')}</div></div>`, {tab: 'stats'});
+    <tr><td class="l">9-hole rounds: avg / best</td><td>${avg(scores9)} / ${scores9.length ? Math.min(...scores9) : '–'}</td></tr>
+    <tr><td class="l">Avg on Par 3 / 4 / 5</td><td>${[3, 4, 5].map(k => avg(byPar[k])).join(' / ')}</td></tr>
+    <tr><td class="l">Fairways hit</td><td>${pct(fw.H, fwN)}</td></tr>
+    <tr><td class="l">Fairway left / hit / right</td><td>${pct(fw.L, fwN)} / ${pct(fw.H, fwN)} / ${pct(fw.R, fwN)}</td></tr>
+    <tr><td class="l">Penalties / round</td><td>${per18(pen)}</td></tr>
+    <tr><td class="l">Sand / water / OB per round</td><td>${per18(hz.S)} / ${per18(hz.W)} / ${per18(hz.O)}</td></tr></table></div></div>
+    <div class="card"><h3>Rounds played</h3><div class="list">${mine.map(({r, x}) => `<a href="#/r/${r.id}/p/${encodeURIComponent(sel)}"><div class="grow"><b>${esc(r.course.name)}</b><div class="mut">${fmtDate(r.date)}${holesOf(r).length < 18 ? ' · ' + holesLabel(r) : ''}${x.thru < holesOf(r).length ? ' · thru ' + x.thru : ''}</div></div><b>${x.gross}</b><span class="mut">${toPar(x.toPar)}</span></a>`).join('')}</div></div>`, {tab: 'stats'});
 }
 
 function vSettings() {
-  return shell('ตั้งค่า', `<div class="card"><h2>โปรไฟล์ของฉัน</h2><div class="mut">${esc(S.me.email)}</div>
-    <label class="f">ชื่อเล่น</label><input class="i" id="pfName" data-k="pf" value="${esc(S.ui.pf ?? S.me.name)}">
-    <div style="height:10px"></div><button class="btn" data-act="saveProfile">บันทึก</button></div>
-    <div class="card list"><a href="#/courses"><span class="grow">⛳ สนามกอล์ฟ</span><span class="mut">${S.courses.length} ›</span></a></div>
-    <div class="card"><button class="btn ghost" data-act="signout">${B.demo ? 'ล้างข้อมูลทดลอง' : 'ออกจากระบบ'}</button>
-    <p class="mut" style="margin-bottom:0">GolfWar v${APP_VERSION}${B.demo ? ' · โหมดทดลอง' : ''}</p></div>`, {tab: 'settings'});
+  return shell('Settings', `<div class="card"><h2>My profile</h2><div class="mut">${esc(S.me.email)}</div>
+    <label class="f">Nickname</label><input class="i" id="pfName" data-k="pf" value="${esc(S.ui.pf ?? S.me.name)}">
+    <div style="height:10px"></div><button class="btn" data-act="saveProfile">Save</button></div>
+    <div class="card list"><a href="#/courses"><span class="grow">⛳ Courses</span><span class="mut">${S.courses.length} ›</span></a></div>
+    <div class="card"><button class="btn ghost" data-act="signout">${B.demo ? 'Clear demo data' : 'Sign out'}</button>
+    <p class="mut" style="margin-bottom:0">GolfWar v${APP_VERSION}${B.demo ? ' · demo mode' : ''}</p></div>`, {tab: 'settings'});
 }
 function vCourses() {
-  return shell('สนามกอล์ฟ', `<a class="btn big" href="#/course/new">+ เพิ่มสนาม</a><div style="height:12px"></div>
-  <div class="card">${S.courses.length ? `<div class="list">${S.courses.map(c => `<a href="#/course/${c.id}"><div class="grow"><b>${esc(c.name)}</b><div class="mut">Par ${sum(c.par)} (OUT ${sum(c.par.slice(0, 9))} / IN ${sum(c.par.slice(9))})</div></div><span class="mut">›</span></a>`).join('')}</div>` : '<div class="empty">ยังไม่มีสนาม</div>'}</div>`, {back: '#/settings'});
+  return shell('Courses', `<a class="btn big" href="#/course/new">+ Add course</a><div style="height:12px"></div>
+  <div class="card">${S.courses.length ? `<div class="list">${S.courses.map(c => `<a href="#/course/${c.id}"><div class="grow"><b>${esc(c.name)}</b><div class="mut">Par ${sum(c.par)} (OUT ${sum(c.par.slice(0, 9))} / IN ${sum(c.par.slice(9))})</div></div><span class="mut">›</span></a>`).join('')}</div>` : '<div class="empty">No courses yet</div>'}</div>`, {back: '#/settings'});
 }
 function vCourse(id) {
   const c = id === 'new' ? {id: '', name: '', par: Array(18).fill(4)} : S.courses.find(x => x.id === id);
-  if (!c) return shell('สนาม', '<div class="empty">ไม่พบสนาม</div>', {back: '#/courses'});
-  const rows = h => `<tr><th class="l">หลุม</th>${h.map(i => `<th>${i + 1}</th>`).join('')}</tr>
+  if (!c) return shell('Course', '<div class="empty">Course not found</div>', {back: '#/courses'});
+  const rows = h => `<tr><th class="l">Hole</th>${h.map(i => `<th>${i + 1}</th>`).join('')}</tr>
     <tr><td class="l mut">Par</td>${h.map(i => `<td><input class="parin" inputmode="numeric" data-par="${i}" value="${c.par[i]}"></td>`).join('')}</tr>`;
-  return shell(id === 'new' ? 'เพิ่มสนาม' : 'แก้ไขสนาม', `<div class="card">
-    <label class="f">ชื่อสนาม</label><input class="i" id="cName" value="${esc(c.name)}" placeholder="เช่น คอหงส์"></div>
-    <div class="card"><h2>Par ทั้ง 18 หลุม</h2><div class="tw"><table class="sc">${rows(H18.slice(0, 9))}</table></div><div style="height:8px"></div>
+  return shell(id === 'new' ? 'Add course' : 'Edit course', `<div class="card">
+    <label class="f">Course name</label><input class="i" id="cName" value="${esc(c.name)}" placeholder="e.g. Kho Hong"></div>
+    <div class="card"><h2>Par for all 18 holes</h2><div class="tw"><table class="sc">${rows(H18.slice(0, 9))}</table></div><div style="height:8px"></div>
     <div class="tw"><table class="sc">${rows(H18.slice(9))}</table></div></div>
-    <div class="row"><button class="btn grow" data-act="saveCourse" data-id="${esc(c.id)}">บันทึกสนาม</button>
-    ${id !== 'new' ? `<button class="btn danger" data-act="delCourse" data-id="${esc(c.id)}">ลบ</button>` : ''}</div>`, {back: '#/courses'});
+    <div class="row"><button class="btn grow" data-act="saveCourse" data-id="${esc(c.id)}">Save course</button>
+    ${id !== 'new' ? `<button class="btn danger" data-act="delCourse" data-id="${esc(c.id)}">Delete</button>` : ''}</div>`, {back: '#/courses'});
 }
 
 function render() {
   const app = $('#app');
-  if (!S.authed) { app.innerHTML = '<div class="login"><div class="logo">⛳</div><p class="mut">กำลังโหลด…</p></div>'; return; }
+  if (!S.authed) { app.innerHTML = '<div class="login"><div class="logo">⛳</div><p class="mut">Loading…</p></div>'; return; }
   if (!S.me) { app.innerHTML = vLogin(); return; }
   if (!S.me.name) { app.innerHTML = vSetName(); return; }
   const [p, a, b, c] = route();
-  const html = p === 'new' ? vNew() : p === 'join' ? vJoin(a) : p === 'r' ? vRoom(a, b, c) : p === 'history' ? vHistory()
+  const html = p === 'new' ? vNew() : p === 'add' ? vAdd(a) : p === 'join' ? vJoin(a) : p === 'r' ? vRoom(a, b, c) : p === 'history' ? vHistory()
     : p === 'stats' ? vStats() : p === 'settings' ? vSettings() : p === 'courses' ? vCourses() : p === 'course' ? vCourse(a) : vHome();
   if (!html) return;
   // คงตำแหน่งเลื่อนจอ และโฟกัสช่องที่กำลังพิมพ์ เมื่อข้อมูล realtime ทำให้วาดหน้าใหม่
@@ -799,27 +879,36 @@ function render() {
   app.innerHTML = html;
   if (fid) { const el = document.getElementById(fid); if (el) { el.focus(); try { el.setSelectionRange(ss, ss); } catch (e) {} } }
   if (S.ui.scroll) { scrollTo(0, 0); S.ui.scroll = false; } else scrollTo(0, y);
+  if (route()[0] === 'add') gridRefresh();
 }
 
 // ===================== actions =====================
 function setK(path, v) { const ks = path.split('.'); let o = S.ui; while (ks.length > 1) { const k = ks.shift(); o = o[k] ||= {}; } o[ks[0]] = v; }
-document.addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; let v = e.target.value; if (e.target.classList.contains('pin')) { v = v.replace(/\D/g, '').slice(0, 4); e.target.value = v; } setK(k, v); });
-document.addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; setK(k, e.target.value); if (k === 'nf.course' || k === 'who') render(); });
+document.addEventListener('input', e => {
+  const gk = e.target.dataset.g;
+  if (gk) {
+    const [f, h] = gk.split(':'), g = S.ui.ad.g, v = e.target.value.replace(/\D/g, '').slice(0, 2); e.target.value = v;
+    g[f][h] = v === '' ? null : +v; gridRefresh(); return;
+  }
+  const k = e.target.dataset.k; if (!k) return; let v = e.target.value; if (e.target.classList.contains('pin')) { v = v.replace(/\D/g, '').slice(0, 4); e.target.value = v; } setK(k, v); });
+document.addEventListener('change', e => { const k = e.target.dataset.k; if (!k) return; setK(k, e.target.value); if (k === 'nf.course' || k === 'ad.course' || k === 'ad.date' || k === 'who') render(); });
 
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-go],[data-act],[data-tab],[data-hole],[data-f],[data-fw],[data-hz],[data-year],[data-nfn],[data-pick]');
+  const t = e.target.closest('[data-go],[data-act],[data-tab],[data-hole],[data-f],[data-fw],[data-hz],[data-year],[data-nfn],[data-pick],[data-gfw],[data-ghz]');
   if (!t || t.disabled) return;
   if (t.dataset.go) return go(t.dataset.go);
   if (t.dataset.tab) { S.ui.r.tab = t.dataset.tab; return render(); }
   if (t.dataset.hole != null) { S.ui.r.touched = true; S.ui.r.hole = Math.max(0, Math.min(17, +t.dataset.hole)); S.ui.scroll = true; return render(); }
-  if (t.dataset.nfn) { S.ui.nf.n = +t.dataset.nfn; S.ui.nf.picking = S.ui.nf.n === 9 && S.ui.nf.pick.length < 9; return render(); }
-  if (t.dataset.pick != null) { const f = S.ui.nf, h = +t.dataset.pick, k = f.pick.indexOf(h); if (k >= 0) f.pick.splice(k, 1); else if (f.pick.length < 9) f.pick.push(h); return render(); }
+  if (t.dataset.nfn) { const f = S.ui[S.ui.form || 'nf']; f.n = +t.dataset.nfn; f.picking = f.n === 9 && f.pick.length < 9; return render(); }
+  if (t.dataset.pick != null) { const f = S.ui[S.ui.form || 'nf'], h = +t.dataset.pick, k = f.pick.indexOf(h); if (k >= 0) f.pick.splice(k, 1); else if (f.pick.length < 9) f.pick.push(h); return render(); }
+  if (t.dataset.gfw != null) { const g = S.ui.ad.g, h = t.dataset.gfw, seq = [null, 'L', 'H', 'R']; g.fw[h] = seq[(seq.indexOf(g.fw[h] ?? null) + 1) % 4]; return render(); }
+  if (t.dataset.ghz) { const [h, k] = t.dataset.ghz.split(':'), g = S.ui.ad.g, cur = g.hz[h] || ''; g.hz[h] = cur.includes(k) ? cur.replace(k, '') : cur + k; return render(); }
   if (t.dataset.year) { S.ui.year = t.dataset.year; return render(); }
   if (t.dataset.f) return step(t.dataset.f, +t.dataset.d);
   if (t.dataset.fw) { const c = cardOf(S.scores[S.me.email]), i = S.ui.r.hole; return put('fw', i, c.fw[i] === t.dataset.fw ? null : t.dataset.fw); }
   if (t.dataset.hz) { const c = cardOf(S.scores[S.me.email]), i = S.ui.r.hole, k = t.dataset.hz; return put('hz', i, {...hzObj(c.hz[i]), [k]: !c.hz[i].includes(k)}); }
   const act = t.dataset.act;
-  try { await (ACT[act] && ACT[act](t)); } catch (err) { console.error(err); toast('ทำไม่สำเร็จ (' + (err.code || err.message) + ')'); }
+  try { await (ACT[act] && ACT[act](t)); } catch (err) { console.error(err); toast('Something went wrong (' + (err.code || err.message) + ')'); }
 });
 const hzObj = s => ({S: s.includes('S'), W: s.includes('W'), O: s.includes('O')});
 
@@ -828,7 +917,7 @@ function put(f, i, v) {
   const r = roomById(S.ui.r.id); if (!r || !inRoom(r) || r.status !== 'live') return;
   S.ui.r.touched = true;
   const me = S.scores[S.me.email] ||= {}; (me[f] ||= {})[i] = v; render();
-  B.setField(r.id, S.me.email, f, i, v).catch(err => toast('บันทึกไม่ได้ (' + (err.code || err.message) + ')'));
+  B.setField(r.id, S.me.email, f, i, v).catch(err => toast("Couldn't save (" + (err.code || err.message) + ')'));
 }
 function step(f, d) {
   const r = roomById(S.ui.r.id), i = S.ui.r.hole, par = r.course.par[i], c = cardOf(S.scores[S.me.email]);
@@ -860,19 +949,64 @@ function step(f, d) {
 const pinOk = p => /^\d{4}$/.test(p || '');
 const ACT = {
   signin: () => B.signIn(),
-  signout: () => B.demo ? (confirm('ล้างข้อมูลทดลองทั้งหมด?') && B.signOut()) : B.signOut(),
-  async setName() { const n = (S.ui.nm ?? S.me.suggest ?? '').trim(); if (!n) return toast('ใส่ชื่อเล่น'); await B.saveUser(n); S.me = {...S.me, name: n}; render(); },
-  async saveProfile() { const n = (S.ui.pf ?? S.me.name).trim(); if (!n) return toast('ใส่ชื่อเล่น'); await B.saveUser(n); S.me = {...S.me, name: n}; S.ui.pf = null; toast('บันทึกแล้ว (ใช้กับห้องใหม่)'); render(); },
+  signout: () => B.demo ? (confirm('Clear all demo data?') && B.signOut()) : B.signOut(),
+  async setName() { const n = (S.ui.nm ?? S.me.suggest ?? '').trim(); if (!n) return toast('Enter a nickname'); await B.saveUser(n); S.me = {...S.me, name: n}; render(); },
+  async saveProfile() { const n = (S.ui.pf ?? S.me.name).trim(); if (!n) return toast('Enter a nickname'); await B.saveUser(n); S.me = {...S.me, name: n}; S.ui.pf = null; toast('Saved (applies to new rooms)'); render(); },
   openLink() {
     const m = (S.ui.lnk || '').match(/join\/([a-z0-9-]+)/i) || (S.ui.lnk || '').trim().match(/^([a-z0-9-]{6,})$/i);
-    if (!m) return toast('ลิงก์ไม่ถูกต้อง');
+    if (!m) return toast('Invalid link');
     S.ui.lnk = ''; go('#/join/' + m[1]);
   },
-  togglePick() { S.ui.nf.picking = !S.ui.nf.picking; render(); },
+  addStart() { S.ui.ad = null; go('#/add'); },
+  addNext() {
+    const f = S.ui.ad;
+    if (f.n === 9 && f.pick.length !== 9) { f.picking = true; render(); return toast('Select all 9 holes'); }
+    if (f.date > today()) return toast("Date can't be in the future");
+    f.step = 2; S.ui.scroll = true; render();
+  },
+  addBack() { S.ui.ad.step = 1; render(); },
+  addDetails() { S.ui.ad.details = !S.ui.ad.details; render(); },
+  addEdit() {
+    const r = roomById(S.ui.r.id), c = cardOf(S.scores[S.me.email]), L = holesOf(r), g = {s: {}, p: {}, pen: {}, fw: {}, hz: {}};
+    L.forEach(h => { g.s[h] = c.s[h]; g.p[h] = c.p[h]; g.pen[h] = c.pen[h] || null; g.fw[h] = c.fw[h]; g.hz[h] = c.hz[h]; });
+    S.ui.ad = {edit: r.id, course: r.course.id, date: r.date, n: L.length, pick: L.slice(), picking: false, step: 2, details: L.some(h => c.fw[h] || c.pen[h] || c.hz[h]), g};
+    go('#/add/' + r.id);
+  },
+  async addSave() {
+    const f = S.ui.ad, g = f.g, me = S.me.email;
+    const r0 = f.edit ? roomById(f.edit) : null;
+    const c = r0 ? r0.course : S.courses.find(x => x.id === f.course), L = r0 ? holesOf(r0) : (f.n === 9 ? f.pick.slice() : H18.slice());
+    const sc = {s: {}, p: {}, pen: {}, fw: {}, hz: {}};
+    for (const h of L) {
+      const s0 = g.s[h] ?? null, p0 = g.p[h] ?? null;
+      if (s0 != null && (s0 < 1 || s0 > 20)) return toast(`Hole ${h + 1}: score must be 1–20`);
+      if (p0 != null && s0 == null) return toast(`Hole ${h + 1}: enter a score before putts`);
+      if (p0 != null && p0 > s0 - 1) return toast(`Hole ${h + 1}: putts must be less than the score`);
+      sc.s[h] = s0; sc.p[h] = p0; sc.pen[h] = g.pen[h] || 0; sc.fw[h] = g.fw[h] || null;
+      sc.hz[h] = {S: (g.hz[h] || '').includes('S'), W: (g.hz[h] || '').includes('W'), O: (g.hz[h] || '').includes('O')};
+    }
+    if (!L.some(h => sc.s[h] != null)) return toast('Enter at least one score');
+    let id;
+    if (r0) {
+      id = r0.id;
+      await B.updateRoom(id, {status: 'live', date: f.date});
+      await B.setScores(id, me, sc);
+      await B.updateRoom(id, {status: 'done', results: resultsOf({...r0, date: f.date}, {[me]: sc}), finishedAt: Date.now()});
+    } else {
+      const r = {id: rid(), host: me, hostName: S.me.name, date: f.date || today(), created: Date.now(), status: 'live', manual: true,
+        course: {id: c.id, name: c.name, par: c.par}, holes: L, players: {[me]: {name: S.me.name, at: Date.now()}}, playerEmails: [me], results: null};
+      id = r.id;
+      await B.createRoom(r, String(Math.floor(1000 + Math.random() * 9000)));
+      await B.setScores(id, me, sc);
+      await B.updateRoom(id, {status: 'done', results: resultsOf(r, {[me]: sc}), finishedAt: Date.now()});
+    }
+    S.ui.ad = null; S.ui.r = null; toast('Scorecard saved'); go('#/r/' + id);
+  },
+  togglePick() { const f = S.ui[S.ui.form || 'nf']; f.picking = !f.picking; render(); },
   async createRoom() {
     const f = S.ui.nf, c = S.courses.find(x => x.id === f.course);
-    if (f.n === 9 && f.pick.length !== 9) { f.picking = true; render(); return toast('เลือกหลุมให้ครบ 9 หลุม'); }
-    if (!pinOk(f.pin)) return toast('ตั้ง PIN เป็นตัวเลข 4 หลัก');
+    if (f.n === 9 && f.pick.length !== 9) { f.picking = true; render(); return toast('Select all 9 holes'); }
+    if (!pinOk(f.pin)) return toast('Set a 4-digit PIN');
     const r = {id: rid(), host: S.me.email, hostName: S.me.name, date: f.date || today(), created: Date.now(), status: 'live',
       course: {id: c.id, name: c.name, par: c.par}, holes: f.n === 9 ? f.pick.slice() : H18.slice(), players: {[S.me.email]: {name: S.me.name, at: Date.now()}}, playerEmails: [S.me.email], results: null};
     await B.createRoom(r, f.pin);
@@ -881,15 +1015,15 @@ const ACT = {
   },
   async join(t) {
     const pin = S.ui.join.pin;
-    if (!pinOk(pin)) return toast('กรอก PIN 4 หลัก');
-    try { await B.joinRoom(t.dataset.id, pin, S.me.name); S.ui.join = {}; S.ui.r = null; toast('เข้าห้องแล้ว ⛳'); go('#/r/' + t.dataset.id); }
-    catch (e) { toast(e.code === 'permission-denied' ? 'PIN ไม่ถูกต้อง' : 'เข้าห้องไม่ได้ (' + (e.code || e.message) + ')'); }
+    if (!pinOk(pin)) return toast('Enter the 4-digit PIN');
+    try { await B.joinRoom(t.dataset.id, pin, S.me.name); S.ui.join = {}; S.ui.r = null; toast('Joined ⛳'); go('#/r/' + t.dataset.id); }
+    catch (e) { toast(e.code === 'permission-denied' ? 'Wrong PIN' : "Couldn't join (" + (e.code || e.message) + ')'); }
   },
   async invite() {
     const r = roomById(S.ui.r && S.ui.r.id); if (!r) return;
-    const url = inviteUrl(r.id), text = `⛳ ชวนออกรอบ ${r.course.name} ${fmtDate(r.date)}\nกดลิงก์แล้วกรอก PIN (ถามในก๊วน)`;
+    const url = inviteUrl(r.id), text = `⛳ GolfWar round at ${r.course.name}, ${fmtDate(r.date)}\nOpen the link and enter the PIN (ask the group)`;
     if (navigator.share) { try { await navigator.share({text, url}); } catch (e) {} }
-    else { try { await navigator.clipboard.writeText(text + '\n' + url); toast('คัดลอกลิงก์แล้ว วางใน LINE ได้เลย'); } catch (e) { prompt('คัดลอกลิงก์นี้', url); } }
+    else { try { await navigator.clipboard.writeText(text + '\n' + url); toast('Link copied — paste it in LINE'); } catch (e) { prompt('Copy this link', url); } }
   },
   async saveImg(t) {
     const r = roomById(S.ui.r.id), x = calcRows(r, S.scores).find(y => y.email === t.dataset.e);
@@ -906,34 +1040,34 @@ const ACT = {
   },
   async finish() {
     const r = roomById(S.ui.r.id), rows = calcRows(r, S.scores), miss = rows.filter(x => x.thru < x.n);
-    if (miss.length && !confirm(`ยังกรอกไม่ครบ: ${miss.map(x => x.name + ' (' + x.thru + ' หลุม)').join(', ')}\nจบรอบเลยไหม?`)) return;
+    if (miss.length && !confirm(`Not finished: ${miss.map(x => x.name + ' (thru ' + x.thru + ')').join(', ')}\nFinish the round anyway?`)) return;
     await B.updateRoom(r.id, {status: 'done', results: resultsOf(r, S.scores), finishedAt: Date.now()});
-    S.ui.r.tab = 'board'; toast('จบรอบแล้ว');
+    S.ui.r.tab = 'board'; toast('Round finished');
   },
   async reopen() { await B.updateRoom(S.ui.r.id, {status: 'live'}); },
   async showPin() { const id = S.ui.r.id; if (S.ui.pin && S.ui.pin.id === id) S.ui.pin = null; else S.ui.pin = {id, v: await B.getPin(id)}; render(); },
   async changePin() {
-    const p = prompt('PIN ใหม่ (ตัวเลข 4 หลัก)'); if (p == null) return;
-    if (!pinOk(p.trim())) return toast('PIN ต้องเป็นตัวเลข 4 หลัก');
-    await B.setPin(S.ui.r.id, p.trim()); S.ui.pin = {id: S.ui.r.id, v: p.trim()}; toast('เปลี่ยน PIN แล้ว'); render();
+    const p = prompt('New PIN (4 digits)'); if (p == null) return;
+    if (!pinOk(p.trim())) return toast('PIN must be 4 digits');
+    await B.setPin(S.ui.r.id, p.trim()); S.ui.pin = {id: S.ui.r.id, v: p.trim()}; toast('PIN changed'); render();
   },
-  async kick(t) { const r = roomById(S.ui.r.id); if (!confirm(`เอา ${r.players[t.dataset.e].name} ออกจากห้อง? คะแนนของเขาในห้องนี้จะถูกลบ`)) return; await B.kick(r.id, t.dataset.e); },
-  async delRoom() { if (!confirm('ลบห้องนี้และคะแนนทั้งหมด?')) return; const id = S.ui.r.id; go('#/'); await B.deleteRoom(id); toast('ลบห้องแล้ว'); },
+  async kick(t) { const r = roomById(S.ui.r.id); if (!confirm(`Remove ${r.players[t.dataset.e].name} from the room? Their scores in this room will be deleted.`)) return; await B.kick(r.id, t.dataset.e); },
+  async delRoom() { if (!confirm('Delete this round and all its scores?')) return; const id = S.ui.r.id; go('#/'); await B.deleteRoom(id); toast('Deleted'); },
   async saveCourse(t) {
     const par = []; document.querySelectorAll('[data-par]').forEach(x => par[+x.dataset.par] = parseInt(x.value));
     const name = $('#cName').value.trim();
-    if (!name) return toast('ใส่ชื่อสนาม');
-    if (par.some(p => !(p >= 3 && p <= 6))) return toast('Par ต้องเป็น 3–6');
-    await B.saveCourse({id: t.dataset.id || rid(), name, par}); toast('บันทึกสนามแล้ว'); go('#/courses');
+    if (!name) return toast('Enter a course name');
+    if (par.some(p => !(p >= 3 && p <= 6))) return toast('Par must be 3–6');
+    await B.saveCourse({id: t.dataset.id || rid(), name, par}); toast('Course saved'); go('#/courses');
   },
-  async delCourse(t) { if (!confirm('ลบสนามนี้? (รอบที่เล่นไปแล้วไม่หาย)')) return; await B.deleteCourse(t.dataset.id); go('#/courses'); },
+  async delCourse(t) { if (!confirm('Delete this course? (Past rounds are kept)')) return; await B.deleteCourse(t.dataset.id); go('#/courses'); },
 };
 
 // ===================== start =====================
 (async () => {
   render();
   try { B = FIREBASE_CONFIG ? await firebaseBackend(FIREBASE_CONFIG) : localBackend(); }
-  catch (e) { console.error(e); $('#app').innerHTML = '<div class="login"><div class="logo">📡</div><p>โหลดระบบไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่</p><button class="btn" onclick="location.reload()">ลองใหม่</button></div>'; return; }
+  catch (e) { console.error(e); $('#app').innerHTML = '<div class="login"><div class="logo">📡</div><p>Could not load. Check your internet and try again.</p><button class="btn" onclick="location.reload()">Retry</button></div>'; return; }
   B.onAuth(u => {
     S.authed = true; S.me = u;
     if (u) startData(); else { dataSubs.forEach(f => f && f()); dataSubs = []; }
@@ -943,7 +1077,7 @@ const ACT = {
   if ('serviceWorker' in navigator && !/claude\.ai|claudeusercontent/.test(h) && (location.protocol === 'https:' || h === 'localhost')) {
     const hadCtl = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('./sw.js').then(reg => {
-      reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'activated' && hadCtl) toast('มีเวอร์ชันใหม่ ปิดแล้วเปิดแอปอีกครั้ง'); }); });
+      reg.addEventListener('updatefound', () => { const w = reg.installing; w && w.addEventListener('statechange', () => { if (w.state === 'activated' && hadCtl) toast('New version available — close and reopen the app'); }); });
     }).catch(() => {});
   }
 })();
