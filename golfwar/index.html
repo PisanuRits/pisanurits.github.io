@@ -132,7 +132,7 @@ table.sc td.s span{display:inline-block;min-width:21px;padding:2px 0;border-radi
 <div id="toast"></div>
 <script type="module">
 // ===================== ตั้งค่า =====================
-const APP_VERSION = '0.2.6';
+const APP_VERSION = '0.2.7';
 // วางค่า firebaseConfig จาก Firebase console ตรงนี้ (ดูขั้นตอนใน README.md)
 // ถ้าเป็น null แอปจะทำงานใน "โหมดทดลอง" เก็บข้อมูลในเครื่องนี้เท่านั้น
 const FIREBASE_CONFIG = {
@@ -215,6 +215,101 @@ function scSym(v, par) {
     : d === 2 ? `<rect x="2.5" y="2.5" width="23" height="23" ${st}/>`
     : d >= 3 ? `<rect x="1" y="1" width="26" height="26" ${st}/><rect x="4" y="4" width="20" height="20" ${st}/>` : '';
   return `<svg width="24" height="24" viewBox="0 0 28 28" aria-label="${v}"><title>${v}</title>${shape}<text x="14" y="${d === 1 ? 21 : 18.5}" text-anchor="middle" font-size="${d === 1 ? 12 : 14}" font-weight="700" fill="${c}" font-family="inherit">${v}</text></svg>`;
+}
+// ===================== รูปสกอร์การ์ด (PNG แนวนอนแบบ BirdieX) =====================
+async function cardImage(r, x) {
+  try { await document.fonts.ready; } catch (e) {}
+  const par = r.course.par, L = holesOf(r), seq = L.length === 18 && L.every((h, k) => h === k);
+  // คอลัมน์: หลุม + OUT/IN (18 เรียง) หรือ Total (แบบอื่น)
+  const cols = seq ? [...L.slice(0, 9), 'OUT', ...L.slice(9), 'IN'] : [...L, 'TOT'];
+  const sumOf = (f, hs) => { const v = hs.filter(h => x[f][h] != null); return v.length ? sum(v.map(h => x[f][h])) : ''; };
+  const grp = c => c === 'OUT' ? L.slice(0, 9) : c === 'IN' ? L.slice(9) : L;
+  const F = "'IBM Plex Sans Thai', system-ui, sans-serif", SC = 2;
+  const PAD = 36, LW = 120, CW = 58, W = PAD * 2 + LW + cols.length * CW;
+  const rows = [['Hole', 52], ['Par', 48], ['On', 44], ['Putt', 44], ['Score', 64], ['FW', 40], ['Hazard', 62]];
+  const narrow = cols.length < 15, HEAD = 92, FOOT = narrow ? 100 : 64, TH = sum(rows.map(r => r[1])), H = HEAD + TH + FOOT + 16;
+  const cv = document.createElement('canvas'); cv.width = W * SC; cv.height = H * SC;
+  const g = cv.getContext('2d'); g.scale(SC, SC);
+  const G = '#1f5e3b', GL = '#e7f2ea', INK = '#1c2420', MUT = '#6b756f', BLUE = '#185FA5', RED = '#A32D2D';
+  g.fillStyle = '#f5f4ef'; g.fillRect(0, 0, W, H);
+  // ---- header
+  g.textBaseline = 'middle';
+  g.fillStyle = G; g.font = `700 30px ${F}`; g.textAlign = 'left'; g.fillText('GolfWar', PAD, 46);
+  const n = Object.keys(r.players || {}).length;
+  g.textAlign = 'center'; g.fillStyle = INK; g.font = `700 22px ${F}`;
+  g.fillText(`${n > 1 && x.rank ? 'RANK ' + x.rank + '   ' : ''}${x.name}`, W / 2, 34);
+  g.fillStyle = MUT; g.font = `400 15px ${F}`;
+  const dt = (() => { try { return new Date(r.date + 'T00:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}); } catch (e) { return r.date; } })();
+  g.fillText(`${r.course.name} · ${dt} · ${L.length} holes${x.thru < L.length ? ' · Thru ' + x.thru : ''}`, W / 2, 62);
+  const tt = `TOTAL  ${x.thru ? x.gross + ' (' + toPar(x.toPar) + ')' : '–'}`;
+  g.font = `700 20px ${F}`; const tw = g.measureText(tt).width + 40;
+  g.fillStyle = G; rr(g, W - PAD - tw, 26, tw, 42, 21); g.fill();
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(tt, W - PAD - tw / 2, 48);
+  // ---- table
+  const T0 = HEAD, X0 = PAD + LW, cx = k => X0 + k * CW + CW / 2;
+  g.fillStyle = '#fff'; rr(g, PAD, T0, W - PAD * 2, TH, 14); g.fill();
+  cols.forEach((c, k) => { if (typeof c === 'string') { g.fillStyle = GL; g.fillRect(X0 + k * CW, T0, CW, TH); } });
+  g.fillStyle = G; rr(g, PAD, T0, W - PAD * 2, rows[0][1], 14, true); g.fill();
+  let y = T0;
+  const sy = T0 + sum(rows.slice(0, 4).map(r => r[1]));
+  g.fillStyle = 'rgba(46,125,79,.08)'; g.fillRect(PAD, sy, W - PAD * 2, rows[4][1]);
+  rows.forEach(([lab, h], ri) => {
+    const my = y + h / 2;
+    g.textAlign = 'left'; g.fillStyle = ri === 0 ? '#fff' : INK; g.font = `${ri === 0 || lab === 'Score' ? 700 : 400} ${lab === 'Score' ? 19 : 17}px ${F}`;
+    g.fillText(lab, PAD + 16, my);
+    cols.forEach((c, k) => {
+      const tot = typeof c === 'string', X = cx(k);
+      g.textAlign = 'center';
+      if (ri === 0) { g.fillStyle = '#fff'; g.font = `${tot ? 700 : 600} 16px ${F}`; g.fillText(tot ? c : String(c + 1), X, my); return; }
+      if (lab === 'Par') { g.fillStyle = INK; g.font = `${tot ? 700 : 400} 18px ${F}`; g.fillText(tot ? sum(grp(c).map(h => par[h])) : par[c], X, my); return; }
+      if (lab === 'On') { if (!tot && x.s[c] != null && x.p[c] != null) { g.fillStyle = INK; g.font = `400 17px ${F}`; g.fillText(x.s[c] - x.p[c], X, my); } return; }
+      if (lab === 'Putt') { g.fillStyle = INK; g.font = `${tot ? 700 : 400} 17px ${F}`; const v = tot ? sumOf('p', grp(c)) : x.p[c]; if (v !== '' && v != null) g.fillText(v, X, my); return; }
+      if (lab === 'Score') { if (tot) { const v = sumOf('s', grp(c)); g.fillStyle = INK; g.font = `700 24px ${F}`; if (v !== '') g.fillText(v, X, my); } else drawSym(g, X, my, x.s[c], par[c], F); return; }
+      if (lab === 'FW') { if (!tot && x.fw[c]) { g.fillStyle = x.fw[c] === 'H' ? G : MUT; g.font = `700 18px ${F}`; g.fillText(x.fw[c] === 'L' ? '←' : x.fw[c] === 'H' ? '●' : '→', X, my); } return; }
+      if (lab === 'Hazard' && !tot) { const ks = x.hz[c].split(''); ks.forEach((kk, j) => drawHz(g, X, y + 14 + j * 17 + (3 - ks.length) * 8.5, kk, F)); }
+    });
+    if (ri > 0 && ri < rows.length - 1) { g.strokeStyle = '#ebebe4'; g.lineWidth = 1; g.beginPath(); g.moveTo(PAD + 12, y + h); g.lineTo(W - PAD - 12, y + h); g.stroke(); }
+    y += h;
+  });
+  // ---- footer
+  const fy = T0 + TH + 34;
+  const pH = L.filter(h => x.s[h] != null && x.p[h] != null);
+  g.textAlign = 'left'; g.fillStyle = INK; g.font = `600 16px ${F}`;
+  g.fillText(pH.length ? `Avg putts ${(sum(pH.map(h => x.p[h])) / pH.length).toFixed(2)} / hole` : '', PAD + 4, fy);
+  let lx = W - PAD; const ly = narrow ? fy + 36 : fy;
+  [['Triple+', 3], ['Double', 2], ['Bogey', 1], ['Birdie', -1], ['Eagle', -2]].forEach(([t, d]) => {
+    g.font = `400 15px ${F}`; g.textAlign = 'right'; g.fillStyle = INK; g.fillText(t, lx, ly);
+    lx -= g.measureText(t).width + 18; drawSym(g, lx, ly, null, 0, F, d, 0.75); lx -= 26;
+  });
+  g.textAlign = 'right'; g.fillStyle = MUT; g.font = `400 15px ${F}`; g.fillText('FW ← ● →', narrow ? W - PAD : lx - 6, narrow ? fy : ly);
+  return await new Promise(res => cv.toBlob(res, 'image/png'));
+}
+function rr(g, x, y, w, h, r, topOnly) {
+  g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+  if (topOnly) { g.lineTo(x + w, y + h); g.lineTo(x, y + h); } else { g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h); g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r); }
+  g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+}
+// วาดสัญลักษณ์สกอร์บน canvas (ใช้ร่วมกับคำอธิบายท้ายรูป: v = null, d กำหนดเอง)
+function drawSym(g, X, Y, v, par, F, dd, k = 1) {
+  if (v == null && dd == null) return;
+  const d = dd ?? v - par, c = d < 0 ? '#185FA5' : d > 0 ? '#A32D2D' : '#1c2420';
+  g.save(); g.strokeStyle = c; g.lineWidth = 1.8; g.beginPath();
+  const s = 17 * k;
+  if (d <= -2) { g.arc(X, Y, s, 0, 7); g.moveTo(X + s - 4 * k, Y); g.arc(X, Y, s - 4 * k, 0, 7); }
+  else if (d === -1) g.arc(X, Y, s - 1, 0, 7);
+  else if (d === 1) { g.moveTo(X, Y - s - 1); g.lineTo(X + s + 1, Y + s - 2); g.lineTo(X - s - 1, Y + s - 2); g.closePath(); }
+  else if (d === 2) g.rect(X - s + 1, Y - s + 1, 2 * s - 2, 2 * s - 2);
+  else if (d >= 3) { g.rect(X - s, Y - s, 2 * s, 2 * s); g.rect(X - s + 4 * k, Y - s + 4 * k, 2 * s - 8 * k, 2 * s - 8 * k); }
+  g.stroke();
+  if (v != null) { g.fillStyle = c; g.textAlign = 'center'; g.font = `700 ${d === 1 ? 16 : 19}px ${F}`; g.fillText(v, X, Y + (d === 1 ? 5 : 1)); }
+  g.restore();
+}
+function drawHz(g, X, Y, k, F) {
+  g.save();
+  if (k === 'S') { g.fillStyle = '#854F0B'; for (let r = 0; r < 3; r++) for (let j = 0; j < 4; j++) { const xx = X - 10 + j * 6.5 + (r % 2 ? 3.2 : 0); if (xx < X + 12) { g.beginPath(); g.arc(xx, Y - 5 + r * 5, 1.3, 0, 7); g.fill(); } } }
+  else if (k === 'W') { g.strokeStyle = '#185FA5'; g.lineWidth = 1.6; for (let r = 0; r < 3; r++) { g.beginPath(); const yy = Y - 5 + r * 5; g.moveTo(X - 12, yy); for (let j = 0; j < 4; j++) g.quadraticCurveTo(X - 9 + j * 6, yy - 3, X - 6 + j * 6, yy); g.stroke(); } }
+  else { g.fillStyle = '#A32D2D'; g.font = `700 12px ${F}`; g.textAlign = 'center'; g.fillText('OB', X, Y); }
+  g.restore();
 }
 const isGir = (s, p, par) => s != null && p != null && s - p <= par - 2;
 
@@ -493,8 +588,9 @@ function vRoom(id, sub, who) {
   if (sub === 'p') {
     const x = rows.find(y => y.email === who);
     return shell(x ? x.name : 'สกอร์การ์ด', x ? `<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(x.name)}</h2><div class="mut">${esc(r.course.name)} · ${fmtDate(r.date)}</div></div>
-      <div style="text-align:right"><b style="font-size:24px">${x.thru ? x.gross : '–'}</b><div class="mut">${x.thru ? toPar(x.toPar) + ' · ' + (x.thru === x.n ? 'ครบ ' + x.n + ' หลุม' : x.thru + '/' + x.n + ' หลุม') : ''}</div></div></div></div>
-      <div class="card">${scorecard(x, par, holesOf(r))}</div>` : '<div class="empty">ไม่พบผู้เล่น</div>', {back: '#/r/' + id});
+      <div style="text-align:right"><b style="font-size:24px">${x.thru ? x.gross : '–'}</b><div class="mut">${x.thru ? toPar(x.toPar) + ' · ' + (x.thru === x.n ? 'Thru ' + x.n : 'Thru ' + x.thru + '/' + x.n) : ''}</div></div></div></div>
+      <div class="card">${scorecard(x, par, holesOf(r))}</div>
+      <button class="btn big ghost" data-act="saveImg" data-e="${esc(x.email)}">⬇ Save image</button>` : '<div class="empty">ไม่พบผู้เล่น</div>', {back: '#/r/' + id});
   }
   const tabs = [canEnter && ['enter', 'Score'], ['board', 'Leaderboard'], mine && ['card', 'My card']].filter(Boolean);
   let body = `<div class="seg">${tabs.map(([k, t]) => `<button class="${u.tab === k ? 'on' : ''}" data-tab="${k}">${t}</button>`).join('')}</div>`;
@@ -508,7 +604,8 @@ function vRoom(id, sub, who) {
       <div class="mut small" style="margin-top:8px">+/− เทียบพาร์ของหลุมที่ตีแล้ว · คะแนนเท่ากันได้อันดับร่วม · แตะชื่อเพื่อดูสกอร์การ์ด${r.status === 'live' ? ' · อัปเดตอัตโนมัติ' : ''}</div></div>`;
   } else {
     const x = rows.find(y => y.email === S.me.email);
-    body += `<div class="card">${scorecard(x, par, holesOf(r))}</div>`;
+    body += `<div class="card">${scorecard(x, par, holesOf(r))}</div>
+      <button class="btn big ghost" style="margin-bottom:12px" data-act="saveImg" data-e="${esc(S.me.email)}">⬇ Save image</button>`;
   }
   body += vRoomManage(r);
   return shell(r.course.name, body, {back: '#/', right: r.status === 'live' ? '<span class="chip">● สด</span>' : `<span class="chip">${fmtDate(r.date)}</span>`});
@@ -545,12 +642,12 @@ function scorecard(x, par, L = H18) {
     const t = f => sum(hs.map(h => x[f][h]));
     const has = f => hs.some(h => x[f][h] != null);
     return `<div class="tw"><table class="sc">
-    <tr><th class="l">หลุม</th>${hs.map(h => `<th>${h + 1}</th>`).join('')}<th>${lbl}</th></tr>
+    <tr><th class="l">Hole</th>${hs.map(h => `<th>${h + 1}</th>`).join('')}<th>${lbl}</th></tr>
     <tr><td class="l mut">Par</td>${hs.map(h => `<td>${par[h]}</td>`).join('')}<td class="sum">${sum(hs.map(h => par[h]))}</td></tr>
-    <tr><td class="l"><b>สกอร์</b></td>${hs.map(h => `<td class="s">${scSym(x.s[h], par[h])}</td>`).join('')}<td class="sum">${has('s') ? t('s') : ''}</td></tr>
+    <tr><td class="l"><b>Score</b></td>${hs.map(h => `<td class="s">${scSym(x.s[h], par[h])}</td>`).join('')}<td class="sum">${has('s') ? t('s') : ''}</td></tr>
     <tr><td class="l mut">On</td>${hs.map(h => `<td>${x.s[h] != null && x.p[h] != null ? x.s[h] - x.p[h] : ''}</td>`).join('')}<td></td></tr>
     <tr><td class="l mut">Putt</td>${hs.map(h => `<td>${x.p[h] ?? ''}</td>`).join('')}<td class="sum">${has('p') ? t('p') : ''}</td></tr>
-    <tr><td class="l mut">โทษ</td>${hs.map(h => `<td>${x.pen[h] || ''}</td>`).join('')}<td class="sum">${t('pen') || ''}</td></tr>
+    <tr><td class="l mut">Pen</td>${hs.map(h => `<td>${x.pen[h] || ''}</td>`).join('')}<td class="sum">${t('pen') || ''}</td></tr>
     <tr><td class="l mut">FW</td>${hs.map(h => `<td>${fwS(x.fw[h])}</td>`).join('')}<td></td></tr>
     <tr><td class="l mut">Hazard</td>${hs.map(h => `<td><div class="hzc">${x.hz[h].split('').map(k => HZ[k].mini()).join('')}</div></td>`).join('')}<td></td></tr></table></div>`;
   };
@@ -558,10 +655,10 @@ function scorecard(x, par, L = H18) {
   const pH = L.filter(h => x.s[h] != null && x.p[h] != null);
   const pAvg = pH.length ? (sum(pH.map(h => x.p[h])) / pH.length).toFixed(2) : null;
   const tables = L.length === 18 && L.every((h, k) => h === k) ? `${half(H18.slice(0, 9), 'OUT')}<div style="height:10px"></div>${half(H18.slice(9), 'IN')}`
-    : L.length > 9 ? `${half(L.slice(0, 9), 'รวม')}<div style="height:10px"></div>${half(L.slice(9), 'รวม')}` : half(L, 'รวม');
+    : L.length > 9 ? `${half(L.slice(0, 9), 'Total')}<div style="height:10px"></div>${half(L.slice(9), 'Total')}` : half(L, 'Total');
   return `${tables}
-    ${pAvg ? `<div class="row" style="margin-top:10px;background:#f3f5f1;border-radius:10px;padding:8px 12px"><span class="grow">Putt เฉลี่ย</span><b style="font-size:18px">${pAvg}</b><span class="mut small">/ หลุม (${pH.length} หลุม)</span></div>` : ''}
-    <div class="row" style="margin-top:10px"><div class="grow mut small">◎ อีเกิล · ○ เบอร์ดี้ · △ โบกี้ · □ ดับเบิล · ⧈ ทริปเปิล+ · FW ← ● → = ซ้าย/ตรง/ขวา</div>
+    ${pAvg ? `<div class="row" style="margin-top:10px;background:#f3f5f1;border-radius:10px;padding:8px 12px"><span class="grow">Avg putts</span><b style="font-size:18px">${pAvg}</b><span class="mut small">/ hole (${pH.length} holes)</span></div>` : ''}
+    <div class="row" style="margin-top:10px"><div class="grow mut small">◎ Eagle · ○ Birdie · △ Bogey · □ Double · ⧈ Triple+ · FW ← ● → = Left/Hit/Right</div>
     <div><b style="font-size:20px">${tot ? sum(L.map(h => x.s[h])) : '–'}</b></div></div>`;
 }
 
@@ -569,7 +666,6 @@ function vRoomManage(r) {
   const host = isHost(r), live = r.status === 'live';
   let h = `<div class="card"><div class="mut">${fmtDate(r.date)} · ${holesLabel(r)} · host ${esc(r.hostName)}</div><div style="height:10px"></div><div class="row wrap">`;
   if (live && inRoom(r)) h += '<button class="btn ghost" data-act="invite">🔗 ส่งลิงก์เชิญ</button>';
-  h += '<button class="btn ghost" data-act="share">แชร์ผล</button>';
   if (host) h += live ? '<button class="btn" data-act="finish">จบรอบ</button>' : '<button class="btn ghost" data-act="reopen">เปิดแก้คะแนน</button>';
   h += '</div>';
   if (host) {
@@ -790,11 +886,18 @@ const ACT = {
     if (navigator.share) { try { await navigator.share({text, url}); } catch (e) {} }
     else { try { await navigator.clipboard.writeText(text + '\n' + url); toast('คัดลอกลิงก์แล้ว วางใน LINE ได้เลย'); } catch (e) { prompt('คัดลอกลิงก์นี้', url); } }
   },
-  async share() {
-    const r = roomById(S.ui.r.id), rows = calcRows(r, S.scores).filter(x => x.thru);
-    const txt = `⛳ ${r.course.name} · ${fmtDate(r.date)} · ${holesLabel(r)}\n` + rows.map(x => `${x.rank}. ${x.name}  ${x.gross} (${toPar(x.toPar)})${x.thru < x.n ? ' [' + x.thru + '/' + x.n + ' หลุม]' : ''}`).join('\n');
-    if (navigator.share) { try { await navigator.share({text: txt}); } catch (e) {} }
-    else { await navigator.clipboard.writeText(txt); toast('คัดลอกผลแล้ว วางใน LINE ได้เลย'); }
+  async saveImg(t) {
+    const r = roomById(S.ui.r.id), x = calcRows(r, S.scores).find(y => y.email === t.dataset.e);
+    if (!r || !x) return;
+    toast('Preparing image…');
+    const blob = await cardImage(r, x);
+    const name = `GolfWar_${r.date}_${(x.name || 'card').replace(/[^\w\u0E00-\u0E7F-]+/g, '_')}.png`;
+    const file = new File([blob], name, {type: 'image/png'});
+    if (navigator.canShare && navigator.canShare({files: [file]})) {
+      try { await navigator.share({files: [file], title: 'GolfWar scorecard'}); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); toast('Image saved');
   },
   async finish() {
     const r = roomById(S.ui.r.id), rows = calcRows(r, S.scores), miss = rows.filter(x => x.thru < x.n);
