@@ -132,13 +132,14 @@ table.sc td.s span{display:inline-block;min-width:21px;padding:2px 0;border-radi
 <div id="toast"></div>
 <script type="module">
 // ===================== ตั้งค่า =====================
-const APP_VERSION = '0.2.7';
+const APP_VERSION = '0.2.8';
 // วางค่า firebaseConfig จาก Firebase console ตรงนี้ (ดูขั้นตอนใน README.md)
 // ถ้าเป็น null แอปจะทำงานใน "โหมดทดลอง" เก็บข้อมูลในเครื่องนี้เท่านั้น
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyBxjNEgjK3weqiJP2CgAsz4aaEoc8xROck",
   // ล็อกอินผ่านโดเมนเดียวกับแอป (ไฟล์ตัวช่วยอยู่ที่ /__/auth/) เพื่อให้ Safari/iPhone ล็อกอินได้
-  authDomain: /[?&]ad=fb/.test(location.search) ? "golfwar-c8f96.firebaseapp.com" : (/[?&]ad=gh/.test(location.search) || localStorage.getItem('gw:ad') === 'gh') ? "pisanurits.github.io" : "golfwar-c8f96.firebaseapp.com",
+  // (?ad=fb = กลับไปใช้โดเมน Firebase เดิม เผื่อฉุกเฉิน)
+  authDomain: /[?&]ad=fb/.test(location.search) ? "golfwar-c8f96.firebaseapp.com" : "pisanurits.github.io",
   projectId: "golfwar-c8f96",
   storageBucket: "golfwar-c8f96.firebasestorage.app",
   messagingSenderId: "961870315712",
