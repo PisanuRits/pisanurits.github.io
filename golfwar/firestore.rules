@@ -3,7 +3,7 @@ rules_version = '2';
 // - ต้องล็อกอิน Google ก่อนทุกครั้ง
 // - เข้าห้องได้ต่อเมื่อ PIN ตรง (ตรวจที่ server เดาข้ามจากหน้าเว็บไม่ได้)
 // - คะแนนเขียนได้เฉพาะของตัวเอง และเฉพาะตอนห้องยังเล่นอยู่
-// - ห้องที่จบแล้ว ทุกคนที่ล็อกอินดูย้อนหลังได้
+// - เห็นเฉพาะห้อง/คะแนนของรอบที่ตัวเองเล่น (v0.2.6) · ห้องที่ยังเล่นอยู่เปิดอ่านได้ด้วยลิงก์เชิญเพื่อ join
 service cloud.firestore {
   match /databases/{db}/documents {
     function signedIn() { return request.auth != null && request.auth.token.email != null && request.auth.token.email_verified == true; }
@@ -21,7 +21,10 @@ service cloud.firestore {
     }
 
     match /rooms/{rid} {
-      allow read: if signedIn();
+      // เปิดทีละห้อง: ผู้เล่นในห้อง หรือห้องที่ยังเล่นอยู่ (หน้า join จากลิงก์)
+      allow get: if signedIn() && (me() in resource.data.playerEmails || resource.data.status == 'live');
+      // รายการห้อง: ต้อง query เฉพาะห้องที่ตัวเองอยู่ (where playerEmails array-contains me)
+      allow list: if signedIn() && me() in resource.data.playerEmails;
 
       // สร้างห้อง: ผู้สร้างเป็น host และเป็นผู้เล่นคนเดียว ต้องตั้ง PIN พร้อมกัน
       allow create: if signedIn()
@@ -60,7 +63,7 @@ service cloud.firestore {
 
       // คะแนน: ผู้เล่นในห้องดูได้ระหว่างเล่น / ห้องจบแล้วทุกคนดูได้ / เขียนได้เฉพาะของตัวเอง
       match /scores/{email} {
-        allow read: if signedIn() && (room(rid).status == 'done' || me() in room(rid).playerEmails);
+        allow read: if signedIn() && me() in room(rid).playerEmails;
         allow write: if signedIn() && email == me() && room(rid).status == 'live' && me() in room(rid).playerEmails;
         allow delete: if signedIn() && room(rid).host == me();
       }

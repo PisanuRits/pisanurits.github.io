@@ -132,7 +132,7 @@ table.sc td.s span{display:inline-block;min-width:21px;padding:2px 0;border-radi
 <div id="toast"></div>
 <script type="module">
 // ===================== ตั้งค่า =====================
-const APP_VERSION = '0.2.5';
+const APP_VERSION = '0.2.6';
 // วางค่า firebaseConfig จาก Firebase console ตรงนี้ (ดูขั้นตอนใน README.md)
 // ถ้าเป็น null แอปจะทำงานใน "โหมดทดลอง" เก็บข้อมูลในเครื่องนี้เท่านั้น
 const FIREBASE_CONFIG = {
@@ -237,7 +237,8 @@ function localBackend() {
     watchCourses: watch(() => Object.values(d.courses)),
     saveCourse: async c => { d.courses[c.id] = c; save(); },
     deleteCourse: async id => { delete d.courses[id]; save(); },
-    watchRooms: watch(() => Object.values(d.rooms).sort((a, b) => (b.date + b.created).localeCompare(a.date + a.created))),
+    watchRooms: watch(() => Object.values(d.rooms).filter(r => r.playerEmails.includes(ME)).sort((a, b) => (b.date + b.created).localeCompare(a.date + a.created))),
+    watchRoom: (id, cb) => watch(() => d.rooms[id] || null)(cb),
     createRoom: async (r, pin) => { d.rooms[r.id] = r; d.pins[r.id] = pin; save(); },
     joinRoom: async (id, pin, name) => {
       const r = d.rooms[id]; if (!r) throw {code: 'not-found'};
@@ -323,7 +324,9 @@ async function firebaseBackend(cfg) {
     }, onErr),
     saveCourse: c => F.setDoc(doc('courses', c.id), strip(c)),
     deleteCourse: id => F.deleteDoc(doc('courses', id)),
-    watchRooms: cb => F.onSnapshot(F.query(col('rooms'), F.orderBy('date', 'desc'), F.limit(300)), s => cb(s.docs.map(x => ({id: x.id, ...x.data()}))), onErr),
+    watchRooms: cb => F.onSnapshot(F.query(col('rooms'), F.where('playerEmails', 'array-contains', me)),
+      s => cb(s.docs.map(x => ({id: x.id, ...x.data()})).sort((a, b) => (b.date + b.created).localeCompare(a.date + a.created))), onErr),
+    watchRoom: (id, cb) => F.onSnapshot(doc('rooms', id), x => cb(x.exists() ? {id: x.id, ...x.data()} : null), () => cb(null)),
     async createRoom(r, pin) {
       const b = F.writeBatch(db);
       b.set(doc('rooms', r.id), strip(r)); b.set(doc('rooms', r.id, 'secret', 'pin'), {pin});
@@ -356,12 +359,18 @@ async function firebaseBackend(cfg) {
 }
 
 // ===================== state & router =====================
-const S = {me: null, authed: false, courses: [], rooms: [], scores: {}, scoresRid: null, ui: {nf: null, join: {}, card: {}}};
+const S = {extra: {}, me: null, authed: false, courses: [], rooms: [], scores: {}, scoresRid: null, ui: {nf: null, join: {}, card: {}}};
 let B, unsubScores = null, dataSubs = [];
 const route = () => location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
 const go = h => { location.hash = h; };
 addEventListener('hashchange', () => { S.ui.scroll = true; render(); });
-const roomById = id => S.rooms.find(r => r.id === id);
+const roomById = id => S.rooms.find(r => r.id === id) || (S.extra[id] && S.extra[id].room) || null;
+// ห้องที่ยังไม่ได้ join (เปิดจากลิงก์เชิญ) ไม่อยู่ในรายการ "ห้องของฉัน" → โหลดทีละห้อง
+function ensureRoom(id) {
+  if (!id || S.rooms.find(r => r.id === id) || S.extra[id]) return;
+  S.extra[id] = {room: null, loaded: false};
+  S.extra[id].unsub = B.watchRoom(id, r => { S.extra[id].room = r; S.extra[id].loaded = true; if (route()[1] === id) render(); });
+}
 const inRoom = r => !!(r && r.players && r.players[S.me.email]);
 const isHost = r => !!(r && r.host === S.me.email);
 // ?openExternalBrowser=1 = ให้ LINE เปิดลิงก์ในเบราว์เซอร์ปกติ (Google ไม่ให้ล็อกอินในเบราว์เซอร์ในแอป)
@@ -434,7 +443,7 @@ function vHome() {
     <div class="card"><h2>ห้องของฉันที่กำลังเล่น</h2>${mine.length ? `<div class="list">${mine.map(roomItem).join('')}</div>` :
       '<div class="mut">ยังไม่มี · สร้างห้องเอง หรือเปิดลิงก์เชิญที่เพื่อนส่งมาใน LINE</div>'}
       <div class="row" style="margin-top:10px"><input class="i grow" id="lnk" data-k="lnk" value="${esc(S.ui.lnk || '')}" placeholder="วางลิงก์ห้องที่นี่"><button class="btn sm" data-act="openLink">เข้าห้อง</button></div></div>
-    <div class="card"><h2>รอบล่าสุดของก๊วน</h2>${done.length ? `<div class="list">${done.map(roomItem).join('')}</div>` : '<div class="empty">ยังไม่มีรอบที่จบแล้ว</div>'}</div>`,
+    <div class="card"><h2>รอบล่าสุดของฉัน</h2>${done.length ? `<div class="list">${done.map(roomItem).join('')}</div>` : '<div class="empty">ยังไม่มีรอบที่จบแล้ว</div>'}</div>`,
     {tab: '', right: `<span class="chip">${esc(S.me.name)}</span>`});
 }
 
@@ -458,8 +467,9 @@ function vNew() {
 }
 
 function vJoin(id) {
+  ensureRoom(id);
   const r = roomById(id);
-  if (!r) return shell('เข้าห้อง', '<div class="empty">กำลังโหลด… ถ้านานเกินไป ลิงก์อาจผิดหรือห้องถูกลบแล้ว</div>', {back: '#/'});
+  if (!r) return shell('เข้าห้อง', `<div class="empty">${S.extra[id] && S.extra[id].loaded ? 'ไม่พบห้องนี้ · ลิงก์อาจผิด ห้องถูกลบ หรือจบรอบไปแล้ว' : 'กำลังโหลด…'}</div>`, {back: '#/'});
   if (inRoom(r) || r.status !== 'live') { setTimeout(() => go('#/r/' + id), 0); return ''; }
   const names = Object.values(r.players).map(p => esc(p.name)).join(', ');
   return shell('เข้าห้อง', `<div class="card"><h2>${esc(r.course.name)}</h2><div class="mut">${fmtDate(r.date)} · ${holesLabel(r)} · host ${esc(r.hostName)}</div>
@@ -469,8 +479,9 @@ function vJoin(id) {
 }
 
 function vRoom(id, sub, who) {
+  ensureRoom(id);
   const r = roomById(id);
-  if (!r) return shell('ห้อง', '<div class="empty">กำลังโหลด… หรือห้องนี้ถูกลบแล้ว</div>', {back: '#/'});
+  if (!r) return shell('ห้อง', `<div class="empty">${S.extra[id] && S.extra[id].loaded ? 'ไม่พบห้องนี้ หรือคุณไม่ได้อยู่ในห้องนี้' : 'กำลังโหลด…'}</div>`, {back: '#/'});
   if (r.status === 'live' && !inRoom(r)) { setTimeout(() => go('#/join/' + id), 0); return ''; }
   ensureScores(id);
   const mine = inRoom(r), canEnter = mine && r.status === 'live';
@@ -573,7 +584,7 @@ function vRoomManage(r) {
 
 function vHistory() {
   const done = S.rooms.filter(r => r.status === 'done');
-  return shell('ประวัติการแข่งขัน', `<div class="card">${done.length ? `<div class="list">${done.map(roomItem).join('')}</div>` : '<div class="empty">ยังไม่มีรอบที่จบแล้ว</div>'}</div>`, {tab: 'history'});
+  return shell('ประวัติการแข่งขัน', `<div class="mut small" style="margin:0 2px 10px">แสดงเฉพาะรอบที่คุณเล่น</div><div class="card">${done.length ? `<div class="list">${done.map(roomItem).join('')}</div>` : '<div class="empty">ยังไม่มีรอบที่จบแล้ว</div>'}</div>`, {tab: 'history'});
 }
 
 function vStats() {
