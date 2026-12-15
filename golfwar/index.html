@@ -132,7 +132,7 @@ table.sc td.s span{display:inline-block;min-width:21px;padding:2px 0;border-radi
 <div id="toast"></div>
 <script type="module">
 // ===================== ตั้งค่า =====================
-const APP_VERSION = '0.2.8';
+const APP_VERSION = '0.2.9';
 // วางค่า firebaseConfig จาก Firebase console ตรงนี้ (ดูขั้นตอนใน README.md)
 // ถ้าเป็น null แอปจะทำงานใน "โหมดทดลอง" เก็บข้อมูลในเครื่องนี้เท่านั้น
 const FIREBASE_CONFIG = {
@@ -397,6 +397,8 @@ async function firebaseBackend(cfg) {
   return {
     demo: false,
     onAuth(cb) {
+      // ถ้าล็อกอินแบบ redirect ไม่สำเร็จ ให้แจ้ง error แทนการเด้งกลับหน้าเดิมเงียบ ๆ
+      A.getRedirectResult(auth).catch(e => { S.authErr = e.code || e.message; console.error(e); render(); });
       A.onAuthStateChanged(auth, async u => {
         if (!u) { me = null; return cb(null); }
         me = (u.email || '').toLowerCase();
@@ -410,7 +412,7 @@ async function firebaseBackend(cfg) {
       try { await A.signInWithPopup(auth, p); }
       catch (e) {
         if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/cancelled-popup-request'].includes(e.code)) await A.signInWithRedirect(auth, p);
-        else if (e.code !== 'auth/popup-closed-by-user') toast('เข้าสู่ระบบไม่สำเร็จ (' + e.code + ')');
+        else if (e.code !== 'auth/popup-closed-by-user') { S.authErr = e.code; render(); }
       }
     },
     signOut: () => A.signOut(auth),
@@ -514,6 +516,7 @@ function vLogin() {
   <p class="mut">${j ? 'เข้าสู่ระบบก่อน แล้วกรอก PIN เพื่อเข้าห้อง' : 'เข้าสู่ระบบด้วยบัญชี Google'}</p>
   ${inApp ? `<div class="card" style="text-align:left;background:#fff4cf"><b>เปิดในเบราว์เซอร์ก่อน</b><div class="small">Google ไม่อนุญาตให้ล็อกอินในเบราว์เซอร์ของ LINE/Facebook · กดปุ่มด้านล่างเพื่อเปิดใน Chrome/Safari หรือกดเมนู ⋮ แล้วเลือก "เปิดในเบราว์เซอร์"</div>
   <div style="height:8px"></div><a class="btn" href="${location.origin + location.pathname}?openExternalBrowser=1${location.hash}">เปิดในเบราว์เซอร์</a></div>` : ''}
+  ${S.authErr ? `<div class="card" style="text-align:left;background:#fdeceb"><b>ล็อกอินไม่สำเร็จ</b><div class="small">รหัส: ${esc(S.authErr)} · ลองกดอีกครั้ง ถ้ายังไม่ได้ ส่งภาพหน้าจอนี้ให้ผู้ดูแล</div></div>` : ''}
   <button class="btn big" data-act="signin">เข้าสู่ระบบด้วย Google</button>
   <p class="mut" style="margin-top:30px">v${APP_VERSION}</p></div>`;
 }
