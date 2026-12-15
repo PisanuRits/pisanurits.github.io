@@ -1,0 +1,2 @@
+# ให้ GitHub Pages เผยแพร่โฟลเดอร์ที่ขึ้นต้นด้วยขีดล่าง: /__/auth/ = ตัวช่วยล็อกอิน Firebase ของ GolfWar
+include: ["__"]
