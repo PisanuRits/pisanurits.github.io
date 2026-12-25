@@ -1,23 +1,55 @@
 rules_version = '2';
-// กฎความปลอดภัยของก๊วนกอล์ฟ v0.2.0
+// กฎความปลอดภัยของ GolfWar v0.4.0
 // - ต้องล็อกอิน Google ก่อนทุกครั้ง
 // - เข้าห้องได้ต่อเมื่อ PIN ตรง (ตรวจที่ server เดาข้ามจากหน้าเว็บไม่ได้)
 // - คะแนนเขียนได้เฉพาะของตัวเอง และเฉพาะตอนห้องยังเล่นอยู่
 // - เห็นเฉพาะห้อง/คะแนนของรอบที่ตัวเองเล่น (v0.2.6) · ห้องที่ยังเล่นอยู่เปิดอ่านได้ด้วยลิงก์เชิญเพื่อ join
+// - สนาม: ทุกคนแก้พาร์ได้ · เปลี่ยนชื่อ/ลบ ได้เฉพาะเจ้าของแอป (v0.4.0)
+// - เพื่อน: ขอ → อีกฝ่ายรับ → อ่านสำเนารอบของกันและกัน (users/{email}/rounds) ได้ (v0.4.0)
 service cloud.firestore {
   match /databases/{db}/documents {
     function signedIn() { return request.auth != null && request.auth.token.email != null && request.auth.token.email_verified == true; }
     function me() { return request.auth.token.email.lower(); }
     function roomPath(rid) { return /databases/$(db)/documents/rooms/$(rid); }
     function room(rid) { return get(roomPath(rid)).data; }
+    function isOwner() { return me() == 'pisanu.rits@gmail.com'; }
+    function fid(a, b) { return a < b ? a + '|' + b : b + '|' + a; }
+    function isFriend(e) {
+      let p = /databases/$(db)/documents/friends/$(fid(me(), e));
+      return exists(p) && get(p).data.status == 'accepted';
+    }
 
     match /users/{email} {
       allow read: if signedIn();
       allow write: if signedIn() && email == me();
+      // สำเนารอบของตัวเอง (เฉพาะแถวของตัวเอง): เจ้าของเขียน · ตัวเองและเพื่อนที่รับแล้วอ่านได้
+      match /rounds/{rid} {
+        allow read: if signedIn() && (email == me() || isFriend(email));
+        allow write: if signedIn() && email == me();
+      }
     }
 
     match /courses/{id} {
-      allow read, write: if signedIn();
+      allow read, create: if signedIn();
+      allow update: if signedIn() && (isOwner() || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['par']));
+      allow delete: if signedIn() && isOwner();
+    }
+
+    // เพื่อน: เอกสาร id = "อีเมลน้อย|อีเมลมาก"
+    match /friends/{id} {
+      allow read: if signedIn() && me() in resource.data.members;
+      allow create: if signedIn()
+        && request.resource.data.from == me()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.members.size() == 2
+        && me() in request.resource.data.members
+        && request.resource.data.members[0] < request.resource.data.members[1]
+        && id == request.resource.data.members[0] + '|' + request.resource.data.members[1];
+      allow update: if signedIn() && me() in resource.data.members && resource.data.from != me()
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedAt'])
+        && request.resource.data.status == 'accepted';
+      allow delete: if signedIn() && me() in resource.data.members;
     }
 
     match /rooms/{rid} {
