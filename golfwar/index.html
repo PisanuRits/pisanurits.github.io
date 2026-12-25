@@ -174,7 +174,7 @@ table.sc td.s span{display:inline-block;min-width:21px;padding:2px 0;border-radi
 <div id="ov"></div>
 <script type="module">
 // ===================== ตั้งค่า =====================
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.4.1';
 // เจ้าของแอป: เปลี่ยนชื่อสนาม/ลบสนามได้คนเดียว (ตรงกับ firestore.rules)
 const OWNER = 'pisanu.rits@gmail.com';
 // วางค่า firebaseConfig จาก Firebase console ตรงนี้ (ดูขั้นตอนใน README.md)
@@ -204,7 +204,24 @@ const H18 = [...Array(18).keys()];
 // หลุมที่เล่นในห้อง ตามลำดับการเล่น (ห้องเก่า/18 หลุม = 1–18)
 const holesOf = r => (r && Array.isArray(r.holes) && r.holes.length) ? r.holes : H18;
 const holesTxt = L => { const g = []; L.forEach(h => { const l = g[g.length - 1]; if (l && h === l[1] + 1) l[1] = h; else g.push([h, h]); }); return g.map(([a, b]) => a === b ? a + 1 : `${a + 1}–${b + 1}`).join(', '); };
-const holesLabel = r => { const L = holesOf(r); return L.length === 18 ? '18 holes' : `${L.length} holes (${holesTxt(L)})`; };
+// สนาม 9 หลุม: course.par มี 9 ช่อง · ในห้องเก็บเป็น 18 ช่อง (พาร์ซ้ำ) + course.nine = true · หลุม 0–8 = Loop 1, 9–17 = Loop 2 (เลขหลุมจริง 1–9 ซ้ำ)
+const isNine = c => !!(c && (c.nine || (Array.isArray(c.par) && c.par.length === 9)));
+const loops2 = r => !!(r && r.course && r.course.nine && holesOf(r).length === 18);
+const hn = (r, h) => r && r.course && r.course.nine ? h % 9 + 1 : h + 1;
+const hFull = (r, h) => loops2(r) ? `${h % 9 + 1} (Loop ${h < 9 ? 1 : 2})` : String(hn(r, h));
+const roomCourse = c => isNine(c) ? {id: c.id, name: c.name, par: [...c.par.slice(0, 9), ...c.par.slice(0, 9)], nine: true} : {id: c.id, name: c.name, par: c.par};
+const courseSum = c => isNine(c) ? `Par ${sum(c.par.slice(0, 9))} · 9-hole course` : `Par ${sum(c.par)} (OUT ${sum(c.par.slice(0, 9))} / IN ${sum(c.par.slice(9))})`;
+const holesTxtR = (r, hs) => {
+  if (!(r && r.course && r.course.nine)) return holesTxt(hs);
+  if (!loops2(r)) return holesTxt(hs.map(h => h % 9));
+  const a = hs.filter(h => h < 9), b = hs.filter(h => h >= 9).map(h => h - 9);
+  return [a.length && 'Loop 1: ' + holesTxt(a), b.length && 'Loop 2: ' + holesTxt(b)].filter(Boolean).join(' · ');
+};
+const holesLabel = r => {
+  const L = holesOf(r);
+  if (r && r.course && r.course.nine) return L.length === 18 ? '18 holes (2 loops)' : `${L.length} holes`;
+  return L.length === 18 ? '18 holes' : `${L.length} holes (${holesTxt(L)})`;
+};
 let toastT;
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
 
@@ -267,9 +284,10 @@ async function cardImage(r, x) {
   try { await document.fonts.ready; } catch (e) {}
   const par = r.course.par, L = holesOf(r), seq = L.length === 18 && L.every((h, k) => h === k);
   // คอลัมน์: หลุม + OUT/IN (18 เรียง) หรือ Total (แบบอื่น)
-  const cols = seq ? [...L.slice(0, 9), 'OUT', ...L.slice(9), 'IN'] : [...L, 'TOT'];
+  const nn = !!r.course.nine, LB = nn ? ['LOOP 1', 'LOOP 2'] : ['OUT', 'IN'];
+  const cols = seq ? [...L.slice(0, 9), LB[0], ...L.slice(9), LB[1]] : [...L, 'TOT'];
   const sumOf = (f, hs) => { const v = hs.filter(h => x[f][h] != null); return v.length ? sum(v.map(h => x[f][h])) : ''; };
-  const grp = c => c === 'OUT' ? L.slice(0, 9) : c === 'IN' ? L.slice(9) : L;
+  const grp = c => c === LB[0] ? L.slice(0, 9) : c === LB[1] ? L.slice(9) : L;
   const F = "'IBM Plex Sans Thai', system-ui, sans-serif", SC = 2;
   const PAD = 36, LW = 120, CW = 58, W = PAD * 2 + LW + cols.length * CW;
   const rows = [['Hole', 52], ['Par', 48], ['On', 44], ['Putt', 44], ['Score', 64], ['FW', 40], ['Hazard', 62]];
@@ -286,7 +304,7 @@ async function cardImage(r, x) {
   g.fillText(`${n > 1 && x.rank ? 'RANK ' + x.rank + '   ' : ''}${x.name}`, W / 2, 34);
   g.fillStyle = MUT; g.font = `400 15px ${F}`;
   const dt = (() => { try { return new Date(r.date + 'T00:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}); } catch (e) { return r.date; } })();
-  g.fillText(`${r.course.name} · ${dt} · ${L.length} holes${x.thru < L.length ? ' · Thru ' + x.thru : ''}`, W / 2, 62);
+  g.fillText(`${r.course.name} · ${dt} · ${holesLabel(r)}${x.thru < L.length ? ' · Thru ' + x.thru : ''}`, W / 2, 62);
   const tt = `TOTAL  ${x.thru ? x.gross + ' (' + toPar(x.toPar) + ')' : '–'}`;
   g.font = `700 20px ${F}`; const tw = g.measureText(tt).width + 40;
   g.fillStyle = G; rr(g, W - PAD - tw, 26, tw, 42, 21); g.fill();
@@ -306,7 +324,7 @@ async function cardImage(r, x) {
     cols.forEach((c, k) => {
       const tot = typeof c === 'string', X = cx(k);
       g.textAlign = 'center';
-      if (ri === 0) { g.fillStyle = '#fff'; g.font = `${tot ? 700 : 600} 16px ${F}`; g.fillText(tot ? c : String(c + 1), X, my); return; }
+      if (ri === 0) { g.fillStyle = '#fff'; g.font = `${tot ? 700 : 600} ${tot && c.length > 3 ? 12 : 16}px ${F}`; g.fillText(tot ? c : String(nn ? c % 9 + 1 : c + 1), X, my); return; }
       if (lab === 'Par') { g.fillStyle = INK; g.font = `${tot ? 700 : 400} 18px ${F}`; g.fillText(tot ? sum(grp(c).map(h => par[h])) : par[c], X, my); return; }
       if (lab === 'On') { if (!tot && x.s[c] != null && x.p[c] != null) { g.fillStyle = INK; g.font = `400 17px ${F}`; g.fillText(x.s[c] - x.p[c], X, my); } return; }
       if (lab === 'Putt') { g.fillStyle = INK; g.font = `${tot ? 700 : 400} 17px ${F}`; const v = tot ? sumOf('p', grp(c)) : x.p[c]; if (v !== '' && v != null) g.fillText(v, X, my); return; }
@@ -373,7 +391,7 @@ function ruleTxt(r, x) {
   if (!hs.length) return `${st} on no holes`;
   if (hs.length === L.length) return `${st} on all ${L.length} holes`;
   for (const p of [3, 4, 5]) { const all = L.filter(h => par[h] === p); if (all.length && all.length === hs.length && all.every(h => hs.includes(h))) return `${st} on Par ${p} (${hs.length} holes)`; }
-  return `${st} on hole${hs.length > 1 ? 's' : ''} ${holesTxt(hs.slice().sort((a, b) => a - b))}`;
+  return `${st} on hole${hs.length > 1 ? 's' : ''} ${holesTxtR(r, hs.slice().sort((a, b) => a - b))}`;
 }
 const pairEven = pr => !(pr.rules || []).some(x => +x.st > 0 && (x.holes || []).length);
 const pairTitle = (r, pr) => `${nameIn(r, pr.g)} ${pairEven(pr) ? 'vs' : 'gives'} ${nameIn(r, pr.r)}`;
@@ -471,7 +489,7 @@ function localBackend() {
   };
 }
 function demoSeed() {
-  const d = {users: {'a@demo': {name: 'Ek'}, 'b@demo': {name: 'Boy'}, 'c@demo': {name: 'Tum'}}, courses: {[KHO_HONG.id]: KHO_HONG}, rooms: {}, pins: {}, scores: {}, friends: {}, mirror: {}};
+  const d = {users: {'a@demo': {name: 'Ek'}, 'b@demo': {name: 'Boy'}, 'c@demo': {name: 'Tum'}}, courses: {[KHO_HONG.id]: KHO_HONG, demo9: {id: 'demo9', name: 'Demo 9-hole', par: [4, 5, 4, 4, 3, 5, 3, 4, 4]}}, rooms: {}, pins: {}, scores: {}, friends: {}, mirror: {}};
   let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
   const people = {'a@demo': 'Ek', 'b@demo': 'Boy', 'me@demo': 'You (demo)'};
   const play = (skill, list) => {
@@ -600,7 +618,7 @@ const S = {extra: {}, me: null, authed: false, courses: [], rooms: [], friends: 
 let B, unsubScores = null, dataSubs = [];
 const route = () => location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
 const go = h => { location.hash = h; };
-addEventListener('hashchange', () => { S.ui.scroll = true; if (S.ui.img) { S.ui.img = null; drawOv(); } S.ui.hcPvTxt = null; render(); });
+addEventListener('hashchange', () => { S.ui.scroll = true; if (S.ui.img) { S.ui.img = null; drawOv(); } S.ui.hcPvTxt = null; S.ui.cd = null; render(); });
 const roomById = id => S.rooms.find(r => r.id === id) || (S.extra[id] && S.extra[id].room) || null;
 // ห้องที่ยังไม่ได้ join (เปิดจากลิงก์เชิญ) ไม่อยู่ในรายการ "ห้องของฉัน" → โหลดทีละห้อง
 function ensureRoom(id) {
@@ -640,7 +658,7 @@ function firstOpenHole(r) {
 }
 // สำเนารอบของตัวเอง (เฉพาะแถวของเรา) ให้เพื่อนดูได้: users/{me}/rounds/{rid}
 function mirrorDoc(r, x) {
-  return {date: r.date, course: {id: r.course.id, name: r.course.name, par: r.course.par}, holes: holesOf(r), manual: !!r.manual,
+  return {date: r.date, course: {id: r.course.id, name: r.course.name, par: r.course.par, ...(r.course.nine ? {nine: true} : {})}, holes: holesOf(r), manual: !!r.manual,
     finishedAt: r.finishedAt || r.created || 0, thru: x.thru, gross: x.gross, toPar: x.toPar, s: x.s, p: x.p, pen: x.pen, fw: x.fw, hz: x.hz};
 }
 let mirror = null, syncing = false, syncAgain = null;
@@ -733,23 +751,25 @@ function vAdd(editId) {
   if (!f.edit && !S.courses.find(c => c.id === f.course)) f.course = S.courses[0].id;
   const r0 = f.edit ? roomById(f.edit) : null;
   const c = r0 ? r0.course : S.courses.find(x => x.id === f.course);
+  if (!r0 && f.kind !== f.course) { f.kind = f.course; f.n = isNine(c) ? 9 : 18; f.pick = []; f.picking = false; }
   if (f.step === 1) {
     return shell('Add scorecard', `<div class="mut small" style="margin:0 2px 10px">For a round you played without the app. It's private to you and counts in your stats.</div><div class="card">
       <label class="f">Course</label><select class="i" id="adCourse" data-k="ad.course">${S.courses.map(x => `<option value="${x.id}" ${x.id === f.course ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-      <div class="mut small" style="margin-top:4px">Par ${sum(c.par)} (OUT ${sum(c.par.slice(0, 9))} / IN ${sum(c.par.slice(9))})</div>
+      <div class="mut small" style="margin-top:4px">${courseSum(c)}</div>
       <label class="f">Date played</label><input class="i" type="date" id="adDate" data-k="ad.date" max="${today()}" value="${f.date}">
-      <label class="f">Holes</label><div class="seg" style="margin-bottom:0">${[18, 9].map(k => `<button class="${f.n === k ? 'on' : ''}" data-nfn="${k}">${k} holes</button>`).join('')}</div>
-      ${f.n === 9 ? `<div class="row" style="margin-top:8px"><div class="grow small">${f.pick.length ? `Played: <b>${holesTxt(f.pick)}</b>` : '<span class="mut">No holes selected</span>'} <span class="mut">(${f.pick.length}/9)</span></div>
+      <label class="f">Holes</label><div class="seg" style="margin-bottom:0">${(isNine(c) ? [9, 18] : [18, 9]).map(k => `<button class="${f.n === k ? 'on' : ''}" data-nfn="${k}">${isNine(c) && k === 18 ? '18 holes (2 loops)' : k + ' holes'}</button>`).join('')}</div>
+      ${isNine(c) ? `<div class="mut small" style="margin-top:6px">${f.n === 18 ? 'Play the 9 holes twice · Loop 1 then Loop 2' : 'Holes 1–9'}</div>` : ''}
+      ${f.n === 9 && !isNine(c) ? `<div class="row" style="margin-top:8px"><div class="grow small">${f.pick.length ? `Played: <b>${holesTxt(f.pick)}</b>` : '<span class="mut">No holes selected</span>'} <span class="mut">(${f.pick.length}/9)</span></div>
         <button class="btn sm ${f.picking ? '' : 'ghost'}" data-act="togglePick">${f.picking ? 'Done' : 'Select holes'}</button></div>
         ${f.picking ? `<div class="pick">${H18.map(h => { const k = f.pick.indexOf(h); return `<button class="${k >= 0 ? 'on' : ''}" data-pick="${h}" ${k < 0 && f.pick.length >= 9 ? 'disabled' : ''}><b>${h + 1}</b><small>${k >= 0 ? '#' + (k + 1) : 'Par ' + c.par[h]}</small></button>`; }).join('')}</div>
         <div class="mut small" style="margin-top:6px">Tap holes in playing order · tap again to remove · up to 9 holes</div>` : ''}` : ''}</div>
       <button class="btn big" data-act="addNext">Next ›</button>`, {back: '#/'});
   }
-  const L = r0 ? holesOf(r0) : (f.n === 9 ? f.pick : H18), g = f.g, par = c.par, D = f.details;
+  const cc = r0 ? r0.course : roomCourse(c), L = r0 ? holesOf(r0) : formHoles(f, c), g = f.g, par = cc.par, D = f.details, rx = {course: cc, holes: L};
   const fwS = v => v === 'L' ? '←' : v === 'H' ? '●' : v === 'R' ? '→' : '–';
   const rowsH = L.map(h => {
     const s0 = g.s[h], p0 = g.p[h], on = s0 != null && p0 != null ? s0 - p0 : '';
-    return `<tr><td><b>${h + 1}</b></td><td class="mut">${par[h]}</td>
+    return `${loops2(rx) && (h === 0 || h === 9) ? `<tr><td colspan="${D ? 8 : 5}" class="mut small" style="text-align:left;padding-top:8px"><b>Loop ${h ? 2 : 1}</b></td></tr>` : ''}<tr><td><b>${hn(rx, h)}</b></td><td class="mut">${par[h]}</td>
       <td><input class="gin" id="g_s_${h}" data-g="s:${h}" inputmode="numeric" value="${s0 ?? ''}"></td>
       <td><input class="gin" id="g_p_${h}" data-g="p:${h}" inputmode="numeric" value="${p0 ?? ''}"></td>
       <td class="mut" id="on_${h}">${on}</td>
@@ -757,7 +777,7 @@ function vAdd(editId) {
       <td><input class="gin sm" id="g_pen_${h}" data-g="pen:${h}" inputmode="numeric" value="${g.pen[h] || ''}"></td>
       <td><div class="ghz">${'SWO'.split('').map(k => `<button class="${(g.hz[h] || '').includes(k) ? 'on ' + k : ''}" data-ghz="${h}:${k}" aria-label="${HZ[k].name}">${k === 'O' ? 'OB' : k === 'S' ? sandSvg((g.hz[h] || '').includes(k) ? '#854F0B' : '#999', 18) : waterSvg((g.hz[h] || '').includes(k) ? '#185FA5' : '#999', 18)}</button>`).join('')}</div></td>` : ''}</tr>`;
   }).join('');
-  return shell(f.edit ? 'Edit scorecard' : 'Add scorecard', `<div class="card"><div class="row"><div class="grow"><b>${esc(c.name)}</b><div class="mut small">${fmtDate(f.date)} · ${L.length === 18 ? '18 holes' : L.length + ' holes (' + holesTxt(L) + ')'}</div></div>
+  return shell(f.edit ? 'Edit scorecard' : 'Add scorecard', `<div class="card"><div class="row"><div class="grow"><b>${esc(c.name)}</b><div class="mut small">${fmtDate(f.date)} · ${holesLabel(rx)}</div></div>
     ${f.edit ? '' : '<button class="btn sm ghost" data-act="addBack">‹ Change</button>'}</div></div>
     <div class="card" style="padding:10px 8px"><div class="tw"><table class="grid"><tr><th>Hole</th><th>Par</th><th>Score</th><th>Putt</th><th>On</th>${D ? '<th>FW</th><th>Pen</th><th>Hazard</th>' : ''}</tr>${rowsH}
       <tr class="tot"><td colspan="2"><b>Total</b></td><td id="tot_s"></td><td id="tot_p"></td><td></td>${D ? '<td colspan="3"></td>' : ''}</tr></table></div>
@@ -765,9 +785,11 @@ function vAdd(editId) {
     <button class="btn big" data-act="addSave">Save scorecard</button>
     <p class="mut small" style="text-align:center">Score includes penalties · On = Score − Putt · blank holes are left out</p>`, {back: f.edit ? '#/r/' + f.edit : '#/'});
 }
+// หลุมที่จะเล่นตามฟอร์ม (สนาม 9 หลุม: 9 = 1–9, 18 = 2 loops)
+const formHoles = (f, c) => isNine(c) ? (f.n === 9 ? H18.slice(0, 9) : H18.slice()) : (f.n === 9 ? f.pick.slice() : H18.slice());
 function gridRefresh() {
   const f = S.ui.ad; if (!f) return; const g = f.g;
-  const r0 = f.edit ? roomById(f.edit) : null, L = r0 ? holesOf(r0) : (f.n === 9 ? f.pick : H18);
+  const r0 = f.edit ? roomById(f.edit) : null, L = r0 ? holesOf(r0) : formHoles(f, S.courses.find(x => x.id === f.course));
   let ts = 0, tp = 0, ns = 0, np = 0;
   L.forEach(h => {
     const s0 = g.s[h], p0 = g.p[h], el = document.getElementById('on_' + h);
@@ -784,12 +806,14 @@ function vNew() {
   const f = S.ui.nf ||= {course: S.courses[0].id, date: today(), pin: '', n: 18, pick: [], picking: false};
   if (!S.courses.find(c => c.id === f.course)) f.course = S.courses[0].id;
   const c = S.courses.find(x => x.id === f.course);
+  if (f.kind !== f.course) { f.kind = f.course; f.n = isNine(c) ? 9 : 18; f.pick = []; f.picking = false; }
   return shell('Create room', `<div class="card">
     <label class="f">Course</label><select class="i" id="nfCourse" data-k="nf.course">${S.courses.map(x => `<option value="${x.id}" ${x.id === f.course ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-    <div class="mut small" style="margin-top:4px">Par ${sum(c.par)} (OUT ${sum(c.par.slice(0, 9))} / IN ${sum(c.par.slice(9))}) · <a href="#/course/new">+ Add course</a></div>
+    <div class="mut small" style="margin-top:4px">${courseSum(c)} · <a href="#/course/new">+ Add course</a></div>
     <label class="f">Date</label><input class="i" type="date" id="nfDate" data-k="nf.date" value="${f.date}">
-    <label class="f">Holes</label><div class="seg" style="margin-bottom:0">${[18, 9].map(k => `<button class="${f.n === k ? 'on' : ''}" data-nfn="${k}">${k} holes</button>`).join('')}</div>
-    ${f.n === 9 ? `<div class="row" style="margin-top:8px"><div class="grow small">${f.pick.length ? `Playing: <b>${holesTxt(f.pick)}</b>` : '<span class="mut">No holes selected</span>'} <span class="mut">(${f.pick.length}/9)</span></div>
+    <label class="f">Holes</label><div class="seg" style="margin-bottom:0">${(isNine(c) ? [9, 18] : [18, 9]).map(k => `<button class="${f.n === k ? 'on' : ''}" data-nfn="${k}">${isNine(c) && k === 18 ? '18 holes (2 loops)' : k + ' holes'}</button>`).join('')}</div>
+    ${isNine(c) ? `<div class="mut small" style="margin-top:6px">${f.n === 18 ? 'Play the 9 holes twice · Loop 1 then Loop 2' : 'Holes 1–9'}</div>` : ''}
+    ${f.n === 9 && !isNine(c) ? `<div class="row" style="margin-top:8px"><div class="grow small">${f.pick.length ? `Playing: <b>${holesTxt(f.pick)}</b>` : '<span class="mut">No holes selected</span>'} <span class="mut">(${f.pick.length}/9)</span></div>
       <button class="btn sm ${f.picking ? '' : 'ghost'}" data-act="togglePick">${f.picking ? 'Done' : 'Select holes'}</button></div>
       ${f.picking ? `<div class="pick">${H18.map(h => { const k = f.pick.indexOf(h); return `<button class="${k >= 0 ? 'on' : ''}" data-pick="${h}" ${k < 0 && f.pick.length >= 9 ? 'disabled' : ''}><b>${h + 1}</b><small>${k >= 0 ? '#' + (k + 1) : 'Par ' + c.par[h]}</small></button>`; }).join('')}</div>
       <div class="mut small" style="margin-top:6px">Tap holes in playing order · tap again to remove · up to 9 holes</div>` : ''}` : ''}
@@ -831,14 +855,14 @@ function vRoom(id, sub, who) {
     const x = rows.find(y => y.email === who);
     return shell(x ? x.name : 'Scorecard', x ? `<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(x.name)}</h2><div class="mut">${esc(r.course.name)} · ${fmtDate(r.date)}</div></div>
       <div style="text-align:right"><b style="font-size:24px">${x.thru ? x.gross : '–'}</b><div class="mut">${x.thru ? toPar(x.toPar) + ' · ' + (x.thru === x.n ? 'Thru ' + x.n : 'Thru ' + x.thru + '/' + x.n) : ''}</div></div></div></div>
-      <div class="card">${scorecard(x, par, holesOf(r))}</div>
+      <div class="card">${scorecard(x, par, holesOf(r), !!r.course.nine)}</div>
       <button class="btn big ghost" data-act="saveImg" data-e="${esc(x.email)}">Scorecard image</button>` : '<div class="empty">Player not found</div>', {back: '#/r/' + id});
   }
   if (r.manual) {
     const x = rows.find(y => y.email === r.host);
     return shell(r.course.name, `<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(x ? x.name : r.hostName)}</h2><div class="mut">${fmtDate(r.date)} · ${holesLabel(r)} · <span class="badge" style="background:#eeede6;color:#6b756f">Added</span></div></div>
       <div style="text-align:right"><b style="font-size:24px">${x && x.thru ? x.gross : '–'}</b><div class="mut">${x && x.thru ? toPar(x.toPar) + ' · Thru ' + (x.thru === x.n ? x.n : x.thru + '/' + x.n) : ''}</div></div></div></div>
-      <div class="card">${scorecard(x, par, holesOf(r))}</div>
+      <div class="card">${scorecard(x, par, holesOf(r), !!r.course.nine)}</div>
       ${x ? `<button class="btn big ghost" style="margin-bottom:12px" data-act="saveImg" data-e="${esc(x.email)}">Scorecard image</button>` : ''}
       ${isHost(r) ? `<div class="card row wrap"><button class="btn ghost" data-act="addEdit">✎ Edit scorecard</button><button class="btn danger" data-act="delRoom">Delete</button></div>` : ''}`, {back: '#/'});
   }
@@ -857,7 +881,7 @@ function vRoom(id, sub, who) {
       <div class="mut small" style="margin-top:8px">+/− vs par of holes played · ties share a rank · tap a name to see the scorecard${r.status === 'live' ? ' · updates live' : ''}</div></div>`;
   } else {
     const x = rows.find(y => y.email === S.me.email);
-    body += `<div class="card">${scorecard(x, par, holesOf(r))}</div>
+    body += `<div class="card">${scorecard(x, par, holesOf(r), !!r.course.nine)}</div>
       <button class="btn big ghost" style="margin-bottom:12px" data-act="saveImg" data-e="${esc(S.me.email)}">Scorecard image</button>`;
   }
   body += vRoomManage(r);
@@ -876,7 +900,7 @@ function vEnter(r, u) {
   const s = c.s[i], p = c.p[i], pen = c.pen[i], fw = c.fw[i], hz = c.hz[i];
   const gir = isGir(s, p, par[i]), on = s != null && p != null ? s - p : null;
   return `<div class="card"><div class="hole"><button class="nav" data-hole="${prev ?? i}" ${prev == null ? 'disabled' : ''} aria-label="Previous hole">‹</button>
-    <div class="t"><span class="mut">Hole${L.length < 18 ? ` (${pos + 1}/${L.length})` : ''}</span><b>${i + 1}</b><span class="mut">Par ${par[i]}</span></div>
+    <div class="t"><span class="mut">Hole${loops2(r) ? ` · Loop ${i < 9 ? 1 : 2}` : L.length < 18 ? ` (${pos + 1}/${L.length})` : ''}</span><b>${hn(r, i)}</b><span class="mut">Par ${par[i]}</span></div>
     <button class="nav" data-hole="${next ?? i}" ${next == null ? 'disabled' : ''} aria-label="Next hole">›</button></div>${matchBadges(r, i)}
     <div class="fld" style="margin-top:10px"><div class="lb">Stroke<small>incl. penalties</small></div>${stepper('s', s, {big: true, empty: par[i], cls: scClass(s, par[i])})}</div>
     <div class="fld"><div class="lb">On<small>strokes to green</small></div>${stepper('o', on)}</div>
@@ -884,18 +908,19 @@ function vEnter(r, u) {
     <div class="fld"><div class="lb">Penalty<small>stats only</small></div>${stepper('pen', pen ?? 0)}</div>
     <div class="fld"><div class="lb">Fairway</div><div class="fw">${[['L', '← Left'], ['H', 'Hit'], ['R', 'Right →']].map(([k, t]) => `<button class="${fw === k ? 'on' : ''}" data-fw="${k}">${t}</button>`).join('')}</div></div>
     <div class="fld"><div class="lb">Hazard</div><div class="hz">${'SWO'.split('').map(k => { const on = hz.includes(k); return `<button class="${k} ${on ? 'on' : ''}" data-hz="${k}" aria-label="${HZ[k].name}" aria-pressed="${on}">${HZ[k].icon(on)}</button>`; }).join('')}</div></div>
-    ${next != null ? `<button class="btn big" style="margin-top:12px" data-hole="${next}">Next hole › ${next + 1}</button>` : ''}</div>
-    <div class="card"><h3>Go to hole</h3><div class="holes">${L.map(h => `<button class="${h === i ? 'cur' : ''} ${c.s[h] != null ? 'done' : ''}" data-hole="${h}">${h + 1}</button>`).join('')}</div></div>`;
+    ${next != null ? `<button class="btn big" style="margin-top:12px" data-hole="${next}">Next hole › ${hFull(r, next)}</button>` : ''}</div>
+    <div class="card"><h3>Go to hole${loops2(r) ? ' <span class="small">· top row Loop 1 · bottom row Loop 2</span>' : ''}</h3><div class="holes">${L.map(h => `<button class="${h === i ? 'cur' : ''} ${c.s[h] != null ? 'done' : ''}" data-hole="${h}" aria-label="Hole ${hFull(r, h)}">${hn(r, h)}</button>`).join('')}</div></div>`;
 }
 
-function scorecard(x, par, L = H18) {
+function scorecard(x, par, L = H18, nine = false) {
+  const lab = h => nine ? h % 9 + 1 : h + 1;
   if (!x) return '<div class="empty">No data</div>';
   const fwS = v => v === 'L' ? '←' : v === 'H' ? '<b style="color:var(--g)">●</b>' : v === 'R' ? '→' : '';
   const half = (hs, lbl) => {
     const t = f => sum(hs.map(h => x[f][h]));
     const has = f => hs.some(h => x[f][h] != null);
     return `<div class="tw"><table class="sc">
-    <tr><th class="l">Hole</th>${hs.map(h => `<th>${h + 1}</th>`).join('')}<th>${lbl}</th></tr>
+    <tr><th class="l">Hole</th>${hs.map(h => `<th>${lab(h)}</th>`).join('')}<th>${lbl}</th></tr>
     <tr><td class="l mut">Par</td>${hs.map(h => `<td>${par[h]}</td>`).join('')}<td class="sum">${sum(hs.map(h => par[h]))}</td></tr>
     <tr><td class="l"><b>Score</b></td>${hs.map(h => `<td class="s">${scSym(x.s[h], par[h])}</td>`).join('')}<td class="sum">${has('s') ? t('s') : ''}</td></tr>
     <tr><td class="l mut">On</td>${hs.map(h => `<td>${x.s[h] != null && x.p[h] != null ? x.s[h] - x.p[h] : ''}</td>`).join('')}<td></td></tr>
@@ -907,7 +932,7 @@ function scorecard(x, par, L = H18) {
   const tot = L.filter(h => x.s[h] != null).length;
   const pH = L.filter(h => x.s[h] != null && x.p[h] != null);
   const pAvg = pH.length ? (sum(pH.map(h => x.p[h])) / pH.length).toFixed(2) : null;
-  const tables = L.length === 18 && L.every((h, k) => h === k) ? `${half(H18.slice(0, 9), 'OUT')}<div style="height:10px"></div>${half(H18.slice(9), 'IN')}`
+  const tables = L.length === 18 && L.every((h, k) => h === k) ? `${half(H18.slice(0, 9), nine ? 'Loop 1' : 'OUT')}<div style="height:10px"></div>${half(H18.slice(9), nine ? 'Loop 2' : 'IN')}`
     : L.length > 9 ? `${half(L.slice(0, 9), 'Total')}<div style="height:10px"></div>${half(L.slice(9), 'Total')}` : half(L, 'Total');
   return `${tables}
     ${pAvg ? `<div class="row" style="margin-top:10px;background:#f3f5f1;border-radius:10px;padding:8px 12px"><span class="grow">Avg putts</span><b style="font-size:18px">${pAvg}</b><span class="mut small">/ hole (${pH.length} holes)</span></div>` : ''}
@@ -951,8 +976,9 @@ function vHandicap(r) {
         <button class="btn sm ghost" data-go="#/r/${r.id}/hc/${p.id}" aria-label="Edit match">✎</button></div>`).join('')}</div>` : '<div class="mut">No matches yet</div>'}
       <button class="btn ghost" style="width:100%;margin-top:10px" data-go="#/r/${r.id}/hc/add">+ Add match</button></div>
     <div class="card"><div class="row"><h3 class="grow" style="margin:0">Turbo holes</h3><span class="mut small">Tap: off → ×2 → ×3</span></div>
-      <div class="hpick" style="grid-template-columns:repeat(6,1fr);gap:6px;margin-top:8px">${L.map(h => { const t = +T[h] || 0; return `<button class="${t === 3 ? 'x3' : t === 2 ? 'x2' : ''}" style="aspect-ratio:auto;padding:6px 0" data-turbo="${h}">${h + 1}<small>${t ? '×' + t : 'Par ' + par[h]}</small></button>`; }).join('')}</div>
-      <div class="mut small" style="margin-top:8px">Applies to every match${Object.keys(T).length ? ' · ' + Object.entries(T).sort((a, b) => a[0] - b[0]).map(([h, t]) => `Hole ${+h + 1} ×${t}`).join(' · ') : ''}</div></div>
+      ${loops2(r) ? '<div class="mut small" style="margin-top:6px">Top row Loop 1 · bottom row Loop 2</div>' : ''}
+      <div class="hpick" style="grid-template-columns:repeat(${loops2(r) ? 9 : 6},1fr);gap:${loops2(r) ? 4 : 6}px;margin-top:8px">${L.map(h => { const t = +T[h] || 0; return `<button class="${t === 3 ? 'x3' : t === 2 ? 'x2' : ''}" style="aspect-ratio:auto;padding:6px 0" data-turbo="${h}" aria-label="Hole ${hFull(r, h)}">${hn(r, h)}<small>${t ? '×' + t : (loops2(r) ? 'P' : 'Par ') + par[h]}</small></button>`; }).join('')}</div>
+      <div class="mut small" style="margin-top:8px">Applies to every match${Object.keys(T).length ? ' · ' + Object.entries(T).sort((a, b) => a[0] - b[0]).map(([h, t]) => `Hole ${hFull(r, +h)} ×${t}`).join(' · ') : ''}</div></div>
     <button class="btn big" data-go="#/r/${r.id}">Done</button>
     <p class="mut small" style="text-align:center">Changes save as you make them</p>`, {back: '#/r/' + r.id});
 }
@@ -972,7 +998,7 @@ function vPair(r, pid) {
     return `<div class="card"><div class="row"><h3 class="grow" style="margin:0">Rule ${k + 1}</h3>${f.rules.length > 1 ? `<button class="btn sm danger" data-act="pmDelRule" data-k="${k}">Remove</button>` : ''}</div>
       <div class="row" style="margin-top:8px"><span class="grow">Strokes per hole</span><div class="stp"><button data-pmst="${k}:-1" aria-label="Fewer strokes">−</button><div class="v">${fmtSt(x.st)}</div><button data-pmst="${k}:1" aria-label="More strokes">+</button></div></div>
       <div class="quick">${['all', '3', '4', '5'].map(q => { const S0 = setOf(q); const on = S0.length && S0.length === hs.length && S0.every(h => hs.includes(h)); return `<button class="${on ? 'on' : ''}" data-pmq="${k}:${q}" ${S0.length ? '' : 'disabled'}>${q === 'all' ? 'All' : 'Par ' + q}</button>`; }).join('')}</div>
-      <div class="hpick">${L.map(h => `<button class="${hs.includes(h) ? 'on' : ''}" data-pmh="${k}:${h}" aria-label="Hole ${h + 1}">${h + 1}</button>`).join('')}</div>
+      ${loops2(r) ? '<div class="mut small" style="margin-bottom:4px">Top row Loop 1 · bottom row Loop 2</div>' : ''}<div class="hpick">${L.map(h => `<button class="${hs.includes(h) ? 'on' : ''}" data-pmh="${k}:${h}" aria-label="Hole ${hFull(r, h)}">${hn(r, h)}</button>`).join('')}</div>
       <div class="mut small" style="margin-top:6px">${hs.length} hole${hs.length === 1 ? '' : 's'} selected · tap a hole to add or remove</div></div>`;
   }).join('');
   const names = f.rs.map(e => nameIn(r, e));
@@ -1017,7 +1043,7 @@ function vMatch(r) {
       : `<div class="mut" style="font-weight:700">All square</div>`;
     return `<div class="card" data-mx="${pr.id}" style="cursor:pointer"><div class="row"><div class="grow"><b>${esc(pairTitle(r, pr))}</b><div class="mut small">${esc(pairRules(r, pr))}${pr.pv != null ? ` · ${pr.pv} ฿ / point` : ''}</div></div>
       <div style="text-align:right">${right}</div><span class="mut" aria-hidden="true">${isOpen ? '˅' : '›'}</span></div>
-      ${isOpen ? `<div class="mstrip">${x.holes.map(o => `<div><span>${o.h + 1}</span><i class="${o.res || ''}">${o.res === 'g' ? esc(ig) : o.res === 'r' ? esc(ir) : o.res === 'h' ? '–' : '·'}</i><b>${+turbo[o.h] > 1 ? '×' + turbo[o.h] : ''}</b></div>`).join('')}</div>
+      ${isOpen ? `<div class="mstrip">${x.holes.map(o => `<div><span>${hn(r, o.h)}</span><i class="${o.res || ''}">${o.res === 'g' ? esc(ig) : o.res === 'r' ? esc(ir) : o.res === 'h' ? '–' : '·'}</i><b>${+turbo[o.h] > 1 ? '×' + turbo[o.h] : ''}</b></div>`).join('')}</div>
         <div class="mut small" style="margin-top:6px">${esc(ig)} = ${esc(nameIn(r, pr.g))} wins · ${esc(ir)} = ${esc(nameIn(r, pr.r))} wins · – = halved${Object.keys(turbo).length ? ' · ×2 ×3 = Turbo' : ''}</div>` : ''}</div>`;
   }).join('');
   if (anyPv) {
@@ -1100,7 +1126,7 @@ function vFriendRound(e, id) {
   const r = {course: d.course, holes: d.holes, date: d.date}, x = {...d, n: holesOf(r).length};
   return shell(frName(f), `<div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(frName(f))}</h2><div class="mut">${esc(d.course.name)} · ${fmtDate(d.date)}${holesOf(r).length < 18 ? ' · ' + holesLabel(r) : ''}</div></div>
     <div style="text-align:right"><b style="font-size:24px">${d.thru ? d.gross : '–'}</b><div class="mut">${d.thru ? toPar(d.toPar) + ' · Thru ' + (d.thru === x.n ? x.n : d.thru + '/' + x.n) : ''}</div></div></div></div>
-    <div class="card">${scorecard(x, d.course.par, holesOf(r))}</div>
+    <div class="card">${scorecard(x, d.course.par, holesOf(r), !!d.course.nine)}</div>
     <button class="btn big ghost" data-act="saveImg" data-fe="${esc(e)}" data-rid="${esc(id)}">Scorecard image</button>`, {back});
 }
 // รูปเต็มจอ: กดค้างเพื่อบันทึก + ปุ่ม Share/Close
@@ -1222,19 +1248,21 @@ function vSettings() {
 }
 function vCourses() {
   return shell('Courses', `<a class="btn big" href="#/course/new">+ Add course</a><div style="height:12px"></div>
-  <div class="card">${S.courses.length ? `<div class="list">${S.courses.map(c => `<a href="#/course/${c.id}"><div class="grow"><b>${esc(c.name)}</b><div class="mut">Par ${sum(c.par)} (OUT ${sum(c.par.slice(0, 9))} / IN ${sum(c.par.slice(9))})</div></div><span class="mut">›</span></a>`).join('')}</div>` : '<div class="empty">No courses yet</div>'}</div>`, {back: '#/settings'});
+  <div class="card">${S.courses.length ? `<div class="list">${S.courses.map(c => `<a href="#/course/${c.id}"><div class="grow"><b>${esc(c.name)}</b><div class="mut">${courseSum(c)}</div></div><span class="mut">›</span></a>`).join('')}</div>` : '<div class="empty">No courses yet</div>'}</div>`, {back: '#/settings'});
 }
 function vCourse(id) {
-  const c = id === 'new' ? {id: '', name: '', par: Array(18).fill(4)} : S.courses.find(x => x.id === id);
+  const c = id === 'new' ? (S.ui.cd ||= {id: '', name: '', par: Array(18).fill(4), nine: false}) : S.courses.find(x => x.id === id);
   if (!c) return shell('Course', '<div class="empty">Course not found</div>', {back: '#/courses'});
+  const nine = id === 'new' ? c.nine : isNine(c);
   const rows = h => `<tr><th class="l">Hole</th>${h.map(i => `<th>${i + 1}</th>`).join('')}</tr>
     <tr><td class="l mut">Par</td>${h.map(i => `<td><input class="parin" inputmode="numeric" data-par="${i}" value="${c.par[i]}"></td>`).join('')}</tr>`;
   const own = id === 'new' || isOwner();
   return shell(id === 'new' ? 'Add course' : 'Edit course', `<div class="card">
     <label class="f">Course name</label><input class="i" id="cName" value="${esc(c.name)}" placeholder="e.g. Kho Hong" ${own ? '' : 'disabled'}>
     ${own ? '' : '<div class="mut small" style="margin-top:6px">Anyone can fix the par · only the app owner can rename or delete a course</div>'}</div>
-    <div class="card"><h2>Par for all 18 holes</h2><div class="tw"><table class="sc">${rows(H18.slice(0, 9))}</table></div><div style="height:8px"></div>
-    <div class="tw"><table class="sc">${rows(H18.slice(9))}</table></div></div>
+    ${id === 'new' ? `<div class="seg">${[18, 9].map(k => `<button class="${(k === 9) === nine ? 'on' : ''}" data-act="courseHoles" data-n="${k}">${k}-hole course</button>`).join('')}</div>` : ''}
+    <div class="card"><h2>Par for all ${nine ? 9 : 18} holes</h2><div class="tw"><table class="sc">${rows(H18.slice(0, 9))}</table></div>
+    ${nine ? '<div class="mut small" style="margin-top:8px">9-hole course · when creating a room you can choose 9 holes or 18 holes (2 loops)</div>' : `<div style="height:8px"></div><div class="tw"><table class="sc">${rows(H18.slice(9))}</table></div>`}</div>
     <div class="row"><button class="btn grow" data-act="saveCourse" data-id="${esc(c.id)}">Save course</button>
     ${id !== 'new' && isOwner() ? `<button class="btn danger" data-act="delCourse" data-id="${esc(c.id)}">Delete</button>` : ''}</div>`, {back: '#/courses'});
 }
@@ -1368,8 +1396,8 @@ const ACT = {
   },
   addStart() { S.ui.ad = null; go('#/add'); },
   addNext() {
-    const f = S.ui.ad;
-    if (f.n === 9 && f.pick.length !== 9) { f.picking = true; render(); return toast('Select all 9 holes'); }
+    const f = S.ui.ad, c = S.courses.find(x => x.id === f.course);
+    if (f.n === 9 && !isNine(c) && f.pick.length !== 9) { f.picking = true; render(); return toast('Select all 9 holes'); }
     if (f.date > today()) return toast("Date can't be in the future");
     f.step = 2; S.ui.scroll = true; render();
   },
@@ -1384,13 +1412,13 @@ const ACT = {
   async addSave() {
     const f = S.ui.ad, g = f.g, me = S.me.email;
     const r0 = f.edit ? roomById(f.edit) : null;
-    const c = r0 ? r0.course : S.courses.find(x => x.id === f.course), L = r0 ? holesOf(r0) : (f.n === 9 ? f.pick.slice() : H18.slice());
+    const c = r0 ? r0.course : S.courses.find(x => x.id === f.course), L = r0 ? holesOf(r0) : formHoles(f, c), rx = {course: r0 ? c : roomCourse(c), holes: L};
     const sc = {s: {}, p: {}, pen: {}, fw: {}, hz: {}};
     for (const h of L) {
       const s0 = g.s[h] ?? null, p0 = g.p[h] ?? null;
-      if (s0 != null && (s0 < 1 || s0 > 20)) return toast(`Hole ${h + 1}: score must be 1–20`);
-      if (p0 != null && s0 == null) return toast(`Hole ${h + 1}: enter a score before putts`);
-      if (p0 != null && p0 > s0 - 1) return toast(`Hole ${h + 1}: putts must be less than the score`);
+      if (s0 != null && (s0 < 1 || s0 > 20)) return toast(`Hole ${hFull(rx, h)}: score must be 1–20`);
+      if (p0 != null && s0 == null) return toast(`Hole ${hFull(rx, h)}: enter a score before putts`);
+      if (p0 != null && p0 > s0 - 1) return toast(`Hole ${hFull(rx, h)}: putts must be less than the score`);
       sc.s[h] = s0; sc.p[h] = p0; sc.pen[h] = g.pen[h] || 0; sc.fw[h] = g.fw[h] || null;
       sc.hz[h] = {S: (g.hz[h] || '').includes('S'), W: (g.hz[h] || '').includes('W'), O: (g.hz[h] || '').includes('O')};
     }
@@ -1403,7 +1431,7 @@ const ACT = {
       await B.updateRoom(id, {status: 'done', results: resultsOf({...r0, date: f.date}, {[me]: sc}), finishedAt: Date.now()});
     } else {
       const r = {id: rid(), host: me, hostName: S.me.name, date: f.date || today(), created: Date.now(), status: 'live', manual: true,
-        course: {id: c.id, name: c.name, par: c.par}, holes: L, players: {[me]: {name: S.me.name, at: Date.now()}}, playerEmails: [me], results: null};
+        course: roomCourse(c), holes: L, players: {[me]: {name: S.me.name, at: Date.now()}}, playerEmails: [me], results: null};
       id = r.id;
       await B.createRoom(r, String(Math.floor(1000 + Math.random() * 9000)));
       await B.setScores(id, me, sc);
@@ -1414,10 +1442,10 @@ const ACT = {
   togglePick() { const f = S.ui[S.ui.form || 'nf']; f.picking = !f.picking; render(); },
   async createRoom() {
     const f = S.ui.nf, c = S.courses.find(x => x.id === f.course);
-    if (f.n === 9 && f.pick.length !== 9) { f.picking = true; render(); return toast('Select all 9 holes'); }
+    if (f.n === 9 && !isNine(c) && f.pick.length !== 9) { f.picking = true; render(); return toast('Select all 9 holes'); }
     if (!pinOk(f.pin)) return toast('Set a 4-digit PIN');
     const r = {id: rid(), host: S.me.email, hostName: S.me.name, date: f.date || today(), created: Date.now(), status: 'live',
-      course: {id: c.id, name: c.name, par: c.par}, holes: f.n === 9 ? f.pick.slice() : H18.slice(), players: {[S.me.email]: {name: S.me.name, at: Date.now()}}, playerEmails: [S.me.email], results: null};
+      course: roomCourse(c), holes: formHoles(f, c), players: {[S.me.email]: {name: S.me.name, at: Date.now()}}, playerEmails: [S.me.email], results: null};
     await B.createRoom(r, f.pin);
     S.ui.nf = null; S.ui.r = null; go('#/r/' + r.id);
     setTimeout(() => ACT.invite(), 400);
@@ -1545,11 +1573,17 @@ const ACT = {
   async delRoom() { if (!confirm('Delete this round and all its scores?')) return; const id = S.ui.r.id; go('#/'); await B.deleteRoom(id); toast('Deleted'); },
   async saveCourse(t) {
     const par = []; document.querySelectorAll('[data-par]').forEach(x => par[+x.dataset.par] = parseInt(x.value));
+    if (par.length !== 9 && par.length !== 18) return toast('Enter the par for every hole');
     const old = t.dataset.id && S.courses.find(x => x.id === t.dataset.id);
     const name = old && !isOwner() ? old.name : $('#cName').value.trim();
     if (!name) return toast('Enter a course name');
     if (par.some(p => !(p >= 3 && p <= 6))) return toast('Par must be 3–6');
-    await B.saveCourse({id: t.dataset.id || rid(), name, par}); toast('Course saved'); go('#/courses');
+    await B.saveCourse({id: t.dataset.id || rid(), name, par}); S.ui.cd = null; toast('Course saved'); go('#/courses');
+  },
+  courseHoles(t) {
+    const d = S.ui.cd; if (!d) return;
+    d.name = $('#cName').value; document.querySelectorAll('[data-par]').forEach(x => d.par[+x.dataset.par] = parseInt(x.value) || 4);
+    d.nine = t.dataset.n === '9'; render();
   },
   async delCourse(t) { if (!isOwner()) return; if (!confirm('Delete this course? (Past rounds are kept)')) return; await B.deleteCourse(t.dataset.id); go('#/courses'); },
 };
